@@ -1,4 +1,12 @@
 this is a post processing code on uniform grid
+Design priority: lightweight and easy-to-use building blocks; ease of use comes before runtime speed.
+
+中文程序解读、API 用法、可执行程序和注意事项（供开发者及 AI 查阅）：
+docs/AI_CODE_GUIDE.zh-CN.md
+
+FSILBM3D 多块流场合并（CombineBlocks）：
+docs/CombineBlocks.zh-CN.md
+
 git clone https://github.com/gaoak/ptspostprocessing.git
 cd ptspostprocessing
 mkdir build

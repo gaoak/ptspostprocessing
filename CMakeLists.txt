@@ -30,6 +30,7 @@ ADD_CUSTOM_TARGET(release
 
 # build shared library
 add_library(LIBPROCESSING SHARED ${SOURCES})
+target_include_directories(LIBPROCESSING PRIVATE ${FFTW_INCLUDE_DIR})
 target_link_libraries(LIBPROCESSING  ${FFTW_LIBRARY})
 
 # process executable
@@ -88,3 +89,17 @@ target_link_libraries(processWeight LIBPROCESSING)
 #target proces vortex moment generated using Nektar
 add_executable(processVortexMoment processVortexMoment.cpp)
 target_link_libraries(processVortexMoment LIBPROCESSING)
+
+# Merge FSILBM3D nested Flow*_bNNN blocks onto one uniform grid.
+add_executable(CombineBlocks combineblocks.cpp)
+target_link_libraries(CombineBlocks LIBPROCESSING)
+
+include(CTest)
+if(BUILD_TESTING)
+  find_program(PYTHON3_EXECUTABLE NAMES python3)
+  if(PYTHON3_EXECUTABLE)
+    add_test(NAME CombineBlocks
+      COMMAND ${PYTHON3_EXECUTABLE} ${CMAKE_SOURCE_DIR}/tests/test_combineblocks.py
+              $<TARGET_FILE:CombineBlocks>)
+  endif()
+endif()
