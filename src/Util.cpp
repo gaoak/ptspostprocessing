@@ -12,7 +12,8 @@ int getRealPowerSpectral(const double *data, double *spectral,
         printf("error: Nfft must be positive in getRealPowerSpectral\n");
         return -1;
     }
-    // prepare wavenumber, lz = 2*pi/beta
+    // prepare wavenumber, lz = 2*pi/beta.  The output is one-sided, so only
+    // bins 0..Nfft/2 are written; callers only need Nfft/2+1 entries.
     double temp = 2.*M_PI/Tlen;
     int nbin = Nfft / 2;
     for(int i=0;i<=nbin;++i)

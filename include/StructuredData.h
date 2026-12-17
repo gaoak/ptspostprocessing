@@ -39,9 +39,13 @@ public:
     StructuredData& operator=(const StructuredData & data);
     int OutputData(std::string filename, const bool info = true);
     int InputData(std::string filename, const bool info = true);
+    // func receives {x, y, z, existing physics fields...}; the field being
+    // added is not included in the argument vector.
     int AddPhysics(std::string var, double (*func)(std::vector<double>));
     int AddPhysics(std::string var, const std::vector<double> &data);
     int RemovePhysics(int i);
+    // sigma is a physical length; it is converted to sigma/dx and then rounded
+    // to the nearest integer grid width by KernelSmooth.
     int Smoothing(double sigma, std::vector<int> &field, bool inplace = true);
     int Smoothing(double sigma, std::vector<std::vector<double> > &odata);
     int MaskBoundary(double sigma, std::vector<int> &field, std::map<int, double> def);
@@ -50,6 +54,9 @@ public:
     int ExtractPlane(const std::vector<double> &data, std::pair<int, int> plane,
                      const std::vector<int> &range, std::vector<int> & N,
                      std::vector<double> &odata);
+    // Ns, Ne and skip must have the same number of entries as big.m_N.
+    // Ne is an EXCLUSIVE upper bound: indices are Ns, Ns+skip, ... < Ne.
+    // The target grid spacing is big.m_dx[i] * skip[i].
     int CopyAsSubDomain(const std::vector<int> &Ns, const std::vector<int> &Ne,
                         const std::vector<int> &skip, std::map<int, double> &field,
                         const StructuredData & big);
@@ -85,6 +92,8 @@ public:
     inline int GetVelocityDimension() const {return m_velocityDim; }
 protected:
     void UpdateVelocityDimension();
+    // Dimension after removing trailing singleton directions, i.e. N[2]==1
+    // gives 2 and then N[1]==1 gives 1.  It is not a count of all N[i]>1.
     int GetInterpDimension() const;
     int ParserCSVHeader(const char * header);
     int GenPoints(const std::vector<double> &range);

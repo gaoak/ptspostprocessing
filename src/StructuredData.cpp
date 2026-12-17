@@ -162,6 +162,7 @@ int StructuredData::GenPoints(const std::vector<double> &range) {
     if(m_Np==0) {
         return 0;
     }
+    // The copied points are sampled every skip[i] cells of the original grid.
     m_dx.resize(m_N.size());
     for(int i=0; i<(int)m_N.size(); ++i) {
         if(m_N[i]>1) {

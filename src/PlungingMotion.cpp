@@ -343,6 +343,9 @@ int PlungingMotion::ProcessAirfoilData(IncFlow &flow, int n) {
     std::vector<std::vector<double>> info;
     std::pair<int, int> plane = std::make_pair(2, 0);
 
+    // Airfoil configs use ZERO-BASED field numbers (see example/airfoil):
+    // v[0..2] are vector components and v[3] is the search field, which may
+    // be negative to search for a minimum.
     ProcessVorticity(flow);
     if(flow.Extract2DVortex(intcenters, physcenters, info, m_vortexcoreVar, plane, m_threshold) < 0) {
         return -1;
@@ -379,6 +382,9 @@ int PlungingMotion::ProcessVortexCore(IncFlow &rawflow, int n, double sigma,
     Resampling(flow);
     std::clock_t c_start = std::clock();
     bool doextraction = true;
+    // 3-D wing configs use ONE-BASED field numbers (see example/dataconfigue
+    // and example/expconfigue).  The extraction routines subtract 1 when they
+    // build their zero-based indices.
     if(m_vortexcoreVar.size()!=4) {
         printf("error incorrect vortex variables.\n");
         doextraction = false;

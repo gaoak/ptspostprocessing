@@ -69,6 +69,10 @@ public:
     int InterpolateFrom(const IncFlow & origin, std::map<int,double> field);
     int CopyAsSubDomain(const std::vector<int> &Ns, const std::vector<int> &Ne,
             const std::vector<int> &skip, std::map<int, double> &field, const IncFlow & big);
+    // v uses ZERO-BASED physics field indices: v[0..2] are the vector
+    // components and v[3] is the search field.  A negative v[3] selects a
+    // minimum instead of a maximum.  (The 3-D wing workflow in
+    // PlungingMotion::ProcessVortexCore uses 1-based config indices instead.)
     int Extract2DVortex(std::vector<std::vector<int>> &intcenters,
             std::vector<std::vector<double>> &physcenters,
             std::vector<std::vector<double>> &info, const std::vector<int> &v,

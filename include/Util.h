@@ -229,9 +229,13 @@ int myRound(T x) {
     }
 }
 
+// One-sided power spectrum of a real signal.  Only the bins 0..Nfft/2 are
+// written; spectral and beta must provide at least Nfft/2+1 entries.
 int getRealPowerSpectral(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft);
 
+// Real Fourier coefficients in Nektar++ format.  Nfft must be even and
+// spectral/beta must each provide Nfft entries.
 int doRealFFT(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft);
 

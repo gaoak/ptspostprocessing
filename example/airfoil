@@ -18,7 +18,7 @@ sigma 0.02,0.01
 #parameter for vortex core extraction
 #calculate vorticity and Q, u,v,w,p,W_x,W_y,W_z,Q
 calculateVorticityQ 1
-#which vector variable to use p(-4), Q(8), start from 1, should be 4 int
+#which vector variable to use p(-4), Q(8), start from 0 (zero-based) for airfoil config, should be 4 int
 vortexcorevar 0,1,4,3
 threshold 1
 vortexcenterfile vortex%d.dat
