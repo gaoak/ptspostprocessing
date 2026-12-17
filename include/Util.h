@@ -229,9 +229,14 @@ int myRound(T x) {
     }
 }
 
+// One-sided power spectrum of a real signal.  Only the bins 0..Nfft/2 are
+// written; spectral and beta must provide at least Nfft/2+1 entries.
 int getRealPowerSpectral(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft);
 
+// Nfft must be positive and even. Each output has Nfft entries.
+// spectral stores the mean, Nyquist coefficient, then cosine/sine pairs
+// for modes 1 through Nfft/2 - 1. beta uses opposite signs for each pair.
 int doRealFFT(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft);
 

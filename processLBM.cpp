@@ -17,7 +17,7 @@ std::string LoadLBMFields(std::string lbmfilename, IncFlow &baseflow) {
     std::vector<std::vector<int>> Ns = {{2001, 1, 4001}, {201, 1, 1}};
     LBMData lbmfile(lbmfilename, Ns);
     std::vector<std::vector<double>> u1;
-    lbmfile.Interpolation(baseflow, u1);
+    if(lbmfile.Interpolation(baseflow, u1) < 5) return "";
     baseflow.AddPhysics(variables[3], u1[3]);
     baseflow.AddPhysics(variables[4], u1[4]);
     baseflow.CalculateVorticity();
@@ -89,9 +89,10 @@ int main(int argc, char* argv[]) {
   bndfilename1 = argv[4]; // x, y, z, phi0
   // load uniform grid of phi file
   IncFlow baseflow;
-  baseflow.InputData(phifilename);
+  if(baseflow.InputData(phifilename) < 0) return 1;
   // work flow 1, load LBM file and compute Q, Dxx, Dxy, Dyy, Laplace u, Laplace v
   std::string volumeres = LoadLBMFields(lbmfilename, baseflow);
+  if(volumeres.empty()) return 1;
   // work flow 2, load boundary file x, y, nx, ny, ax, ay
   double nu = 1/200.;
   std::string bndres = LoadBoundaryFields(bndfilename0, bndfilename1, baseflow, nu);

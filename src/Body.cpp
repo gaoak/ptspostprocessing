@@ -5,11 +5,11 @@
 
 Body::Body(std::string airfoil, std::vector<double> param)
     : m_airfoil(airfoil) {
-    m_AoA = param[0];
+    m_AoA = param.empty() ? 0. : param[0];
     if(param.size()>=2) {
         m_span.push_back(param[1]);
     } else {
-        m_span.push_back(std::numeric_limits<double>::min());
+        m_span.push_back(std::numeric_limits<double>::lowest());
     }
     if(param.size()>=3) {
         m_span.push_back(param[2]);
@@ -25,12 +25,15 @@ Body::Body(std::string airfoil, std::vector<double> param)
 
 Body::Body() {
     m_AoA = 0.;
+    m_span = {std::numeric_limits<double>::lowest(), std::numeric_limits<double>::max()};
+    m_roundtip = -10000.;
 }
 
 Body& Body::operator=(const Body& b2) {
      m_airfoil = b2.m_airfoil;
      m_AoA = b2.m_AoA;
      m_span = b2.m_span;
+     m_roundtip = b2.m_roundtip;
      return *this;
 }
 
@@ -39,6 +42,12 @@ Body& Body::operator=(const Body& b2) {
  }
 
 bool Body::IsInBody(std::vector<double> p, double tol) {
+    if(p.size() < 3) {
+        p.resize(3, 0.);
+    }
+    if(m_span.size() < 2) {
+        return false;
+    }
     if(p[2]+tol<m_span[0] || p[2]-tol>m_span[1]) {
         return false;
     }

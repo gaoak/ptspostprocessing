@@ -105,32 +105,73 @@ int IncFlow::CalculateVorticity3D(int order) {
         double R = - ux[0][i]*( uz[1][i]*uy[2][i] - uy[1][i]*uz[2][i] )
                    - uy[0][i]*( ux[1][i]*uz[2][i] - ux[2][i]*uz[1][i] )
                    - uz[0][i]*( ux[2][i]*uy[1][i] - ux[1][i]*uy[2][i] );
-        double Q2 =   Q - P*P/3.;
-        double R2 = - R + (2./27.)*P*P*P - Q*P/3.;
-        double Delta = Q2 * Q2 * Q2 + 27. * 0.25 * R2 * R2;
-        //double Delta = Q * Q * Q + 27. * 0.25 * R * R;
-        m_phys[id][i] = (Delta>0?1:-1)*pow(fabs(Delta), 1./3.);
+        // Q stored above is -0.5*tr(A^2), while the characteristic invariant
+        // is Qchar = 0.5*(P^2 - tr(A^2)).
+        double Qchar = Q + 0.5*P*P;
+        double p = Qchar - P*P/3.;
+        double q = -2.*P*P*P/27. + P*Qchar/3. - R;
+        double Delta = p * p * p + 27. * 0.25 * q * q;
+        double root = pow(fabs(Delta), 1./3.);
+        m_phys[id][i] = Delta > 0. ? root : (Delta < 0. ? -root : 0.);
     }
     return m_Np;
 }
 
 int IncFlow::CalculateVorticity2D(int order) {
-    std::vector<std::vector<double> > u, ux(2), uy(2);
-    u.push_back(m_phys[GetPhysID("u")]);
-    u.push_back(m_phys[GetPhysID("v")]);
-    for(int i=0; i<2; ++i) {
-        ux[i].resize(m_Np);
-        uy[i].resize(m_Np);
+    std::vector<int> active;
+    for(int i=0; i<(int)m_N.size(); ++i) {
+        if(m_N[i] > 1) {
+            active.push_back(i);
+        }
     }
-    Diff(u, ux, 0, order);
-    Diff(u, uy, 1, order);
+    int a = -1, b = -1, n = -1;
+    if(active.size() == 2) {
+        a = active[0];
+        b = active[1];
+        n = 3 - a - b;
+    } else if(active.size() == 3) {
+        // Two velocity components on a 3-D grid: keep the original x-y plane
+        // convention.
+        a = 0;
+        b = 1;
+        n = 2;
+    } else {
+        printf("error: cannot calculate 2-D vorticity on this grid\n");
+        return -1;
+    }
+    const char * varnames[3] = {"u", "v", "w"};
+    int ia = GetPhysID(varnames[a]);
+    int ib = GetPhysID(varnames[b]);
+    if(ia < 0 || ib < 0) {
+        printf("error: missing velocity component for 2-D vorticity\n");
+        return -1;
+    }
+    std::vector<std::vector<double> > u, da(2), db(2);
+    u.push_back(m_phys[ia]);
+    u.push_back(m_phys[ib]);
+    for(int i=0; i<2; ++i) {
+        da[i].resize(m_Np);
+        db[i].resize(m_Np);
+    }
+    Diff(u, da, a, order);
+    Diff(u, db, b, order);
     int id;
-    //W_x
-    m_vars.push_back("W_z");
+    std::string wsp;
+    wsp.push_back('W');
+    wsp.push_back('_');
+    wsp.push_back((char)('x' + n));
+    m_vars.push_back(wsp);
     id = m_phys.size();
     m_phys.push_back(std::vector<double>(m_Np, 0.));
+    bool even = ((a==0 && b==1 && n==2) ||
+                 (a==1 && b==2 && n==0) ||
+                 (a==2 && b==0 && n==1));
     for(int i=0; i<m_Np; ++i) {
-        m_phys[id][i] = ux[1][i] - uy[0][i];
+        if(even) {
+            m_phys[id][i] = da[1][i] - db[0][i];
+        } else {
+            m_phys[id][i] = db[0][i] - da[1][i];
+        }
     }
 
     // Q Criterion
@@ -138,10 +179,11 @@ int IncFlow::CalculateVorticity2D(int order) {
     id = m_phys.size();
     m_phys.push_back(std::vector<double>(m_Np, 0.));
     for(int i=0; i<m_Np; ++i) {
-        m_phys[id][i] = -0.5 * (
-            ux[0][i]*ux[0][i] + ux[1][i]*uy[0][i] +
-            uy[0][i]*ux[1][i] + uy[1][i]*uy[1][i]
-        );
+        double A00 = da[0][i];
+        double A01 = db[0][i];
+        double A10 = da[1][i];
+        double A11 = db[1][i];
+        m_phys[id][i] = -0.5 * (A00*A00 + A01*A10 + A10*A01 + A11*A11);
     }
     return m_Np;
 }
@@ -342,11 +384,17 @@ int IncFlow::ExtractCoreByPoint(
         inputcenter = inputc;
     }
     cores.clear();
-    for(int i=(int)cores2.size()-1; i>0; --i) {
-        cores.push_back(cores2[i]);
-    }
-    for(int i=0; i<(int)cores1.size()-1; ++i) {
-        cores.push_back(cores1[i]);
+    if(cores1.empty()) {
+        for(int i=(int)cores2.size()-1; i>=0; --i) {
+            cores.push_back(cores2[i]);
+        }
+    } else {
+        for(int i=(int)cores2.size()-1; i>0; --i) {
+            cores.push_back(cores2[i]);
+        }
+        for(int i=0; i<(int)cores1.size(); ++i) {
+            cores.push_back(cores1[i]);
+        }
     }
     printf("ExtractCoreByPoint stop because of %d,%d\n", r1, r2);
     return cores.size();
@@ -356,6 +404,17 @@ int IncFlow::Extract2DVortex(std::vector<std::vector<int>> &intcenters,
         std::vector<std::vector<double>> &physcenters,
         std::vector<std::vector<double>> &info, const std::vector<int> &v,
         const std::pair<int, int> &plane, const double threshold) {
+    if(v.size()<4) {
+        printf("error: vortex variables must contain at least 4 entries\n");
+        return -1;
+    }
+    // Airfoil field indices are zero-based. Only the search field may be signed.
+    for(size_t i=0; i<v.size(); ++i) {
+        if(v[i] >= GetNumPhys() || (v[i] < 0 && (i != 3 || v[i] <= -GetNumPhys()))) {
+            printf("error incorrect vortex variables.\n");
+            return -1;
+        }
+    }
     std::vector<int> v2 = v;
     bool ismax = true;
     if(v2[3]<0) {
@@ -367,7 +426,11 @@ int IncFlow::Extract2DVortex(std::vector<std::vector<int>> &intcenters,
     for(size_t i=0; i<intcenters.size(); ++i) {
         std::vector<double> tempinfo;
         SearchOneCoreXYZplane(intcenters[i], physcenters[i], tempinfo, v2, 3., ismax, 2);
-        info[i].insert(info[i].end(), tempinfo.begin(), tempinfo.end());
+        if(tempinfo.size() >= 3) {
+            // Skip the duplicated x,y,z entries; keep r1,r2,Gamma and the
+            // requested physical fields.
+            info[i].insert(info[i].end(), tempinfo.begin()+3, tempinfo.end());
+        }
     }
     return info.size();
 }
@@ -402,7 +465,7 @@ int IncFlow::SearchAllCoreXYZplane(std::vector<std::vector<int>> &intcenters,
         intcenters[i].push_back(plane.second);
         physcenters[i].resize(2);
         for(int k=0; k<2; ++k) {
-            physcenters[i][k] = dx[k] * (intcenters[i][k] + subrange[2*k]);
+            physcenters[i][k] = dx[k] * intcenters[i][k];
         }
         physcenters[i].push_back(plane.second*dx[2]);
         ShiftArray<int>(intcenters[i], plane.first-2);
@@ -752,13 +815,19 @@ VortexExtractionStopReason IncFlow::RefineCore(
     }
 
     for(size_t c=0; c<cores.size(); ++c) {
+        if(cores[c].size() < 5) {
+            continue;
+        }
         std::vector<double> physcenter(3, 0.);
         for(int i=0; i<3; ++i) {
             physcenter[i] = cores[c][i];
         }
         double radiusofsubrange = 3. * cores[c][CoreR2];
         std::vector<double> coreinfo;
-        if(SearchOneCorePerpendicular(physcenter, coreinfo, v, radiusofsubrange, ismax)) {
+        if(SearchOneCorePerpendicular(physcenter, coreinfo, v, radiusofsubrange, ismax) > 0) {
+            if(coreinfo.size() > cores[c].size()) {
+                cores[c].resize(coreinfo.size(), 0.);
+            }
             for(size_t i=0; i<coreinfo.size(); ++i) {
                 cores[c][i] = coreinfo[i];
             }

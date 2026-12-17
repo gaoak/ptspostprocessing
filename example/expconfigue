@@ -25,8 +25,8 @@ sigma 0.07,0.07
 calculateVorticityQ 1
 
 #parameter for vortex core extraction
-#which vector variable to use p(-4, negative minimum), Q(8, positive masximum)
-#start from 1, should be 4 int
+#Use exactly four 1-based field numbers for the three vorticity components and the search field.
+#For the field order above, 8 selects Q maxima and -4 selects pressure minima.
 vortexcorevar 5,6,7,8
 threshold 1
 #use xyz plane 0 or perpendicular plane 1

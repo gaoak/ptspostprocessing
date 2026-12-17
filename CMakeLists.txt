@@ -14,6 +14,7 @@ add_compile_options(-Wall -Wextra -pedantic -Werror)
 
 # header and src files
 include_directories(include)
+include_directories(${FFTW_INCLUDE_DIR})
 file(GLOB SOURCES "src/*.cpp")
 
 ADD_CUSTOM_TARGET(debug

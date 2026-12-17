@@ -39,9 +39,13 @@ public:
     StructuredData& operator=(const StructuredData & data);
     int OutputData(std::string filename, const bool info = true);
     int InputData(std::string filename, const bool info = true);
-    int AddPhysics(std::string var, void func());
+    // func receives the stored coordinates in order, followed by all existing
+    // physics fields. The first field starts at index GetNumCoords().
+    int AddPhysics(std::string var, double (*func)(std::vector<double>));
     int AddPhysics(std::string var, const std::vector<double> &data);
     int RemovePhysics(int i);
+    // sigma is a physical length; it is converted to sigma/dx and then rounded
+    // to the nearest integer grid width by KernelSmooth.
     int Smoothing(double sigma, std::vector<int> &field, bool inplace = true);
     int Smoothing(double sigma, std::vector<std::vector<double> > &odata);
     int MaskBoundary(double sigma, std::vector<int> &field, std::map<int, double> def);
@@ -50,6 +54,10 @@ public:
     int ExtractPlane(const std::vector<double> &data, std::pair<int, int> plane,
                      const std::vector<int> &range, std::vector<int> & N,
                      std::vector<double> &odata);
+    // Ns, Ne and skip must have the same number of entries as big.m_N.
+    // Ne is an EXCLUSIVE upper bound: indices are Ns, Ns+skip, ... < Ne.
+    // Spacing is big.m_dx[i] * skip[i] for directions with multiple target
+    // points and 1 for directions with a single target point.
     int CopyAsSubDomain(const std::vector<int> &Ns, const std::vector<int> &Ne,
                         const std::vector<int> &skip, std::map<int, double> &field,
                         const StructuredData & big);
@@ -71,6 +79,7 @@ public:
     inline std::vector<int> GetN() const {return m_N;}
     inline std::vector<double> GetOrigion() {return m_axis.m_o;}
     inline std::vector<double> GetDetx() const {return m_dx;}
+    inline std::vector<std::vector<double> > GetAxis() const {return m_axis.m_e;}
     inline int GetTotPoints() const {return m_Np;}
     inline std::string GetPhysVarName(int i) const {return m_vars[(int)m_x.size()+i];}
     inline std::vector<double> & GetPhys(int i) {return m_phys[i]; }
@@ -84,6 +93,8 @@ public:
     inline int GetVelocityDimension() const {return m_velocityDim; }
 protected:
     void UpdateVelocityDimension();
+    // Dimension after removing trailing singleton directions, i.e. N[2]==1
+    // gives 2 and then N[1]==1 gives 1.  It is not a count of all N[i]>1.
     int GetInterpDimension() const;
     int ParserCSVHeader(const char * header);
     int GenPoints(const std::vector<double> &range);

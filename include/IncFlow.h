@@ -69,6 +69,10 @@ public:
     int InterpolateFrom(const IncFlow & origin, std::map<int,double> field);
     int CopyAsSubDomain(const std::vector<int> &Ns, const std::vector<int> &Ne,
             const std::vector<int> &skip, std::map<int, double> &field, const IncFlow & big);
+    // Supply at least four zero-based field indices. All selected fields are
+    // reported. XY refinement uses v[2] as vorticity for radii and circulation.
+    // Search field abs(v[3]) for maxima when v[3] >= 0 or minima when v[3] < 0.
+    // This sign convention cannot select minima of field 0.
     int Extract2DVortex(std::vector<std::vector<int>> &intcenters,
             std::vector<std::vector<double>> &physcenters,
             std::vector<std::vector<double>> &info, const std::vector<int> &v,

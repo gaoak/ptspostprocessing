@@ -13,6 +13,9 @@ public:
     // 0 1
     // 0 1 2
     // multi dimensional smoothing
+    // sigmaintegerwidth is the requested smoothing width in units of the
+    // local grid spacing dx. It is rounded to the nearest integer number of
+    // grid cells (see DoSmooth in the .cpp file).
     int DoSmooth(const std::vector<double> &sigmaintegerwidth, const std::vector<int> &N, std::vector<std::vector<double> > &sdata);
     int m_maxOffset;
 private:

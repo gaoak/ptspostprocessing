@@ -7,6 +7,7 @@ int PurgeDifferentSign(const std::vector<int> &N, const std::vector<double> &v,
                        std::vector<double> &data, double sign) {
     int Np = 1;
     for(size_t i=0; i<N.size(); ++i) Np *= N[i];
+    if(Np>(int)v.size()) Np = v.size();
     if(Np>(int)data.size()) Np = data.size();
     for(int i=0; i<Np; ++i) {
         if(v[i]*sign < 0.) {
@@ -200,6 +201,7 @@ int FindAllLocMaxIn2DGraph(const std::vector<int> &N,
         for(int i=0; i<N[0]*N[1]; ++i) {
             data[i] = -data[i];
         }
+        // Negating both sides turns value < threshold into -value > -threshold.
         threshold = -threshold;
     }
     cores.clear();

@@ -14,9 +14,11 @@ public:
     std::string GetVortexCoreFileName(int n);
 protected:
     int ProcessFiniteWingData(IncFlow &flow, int n);
+    // Airfoil workflow: m_vortexcoreVar contains ZERO-BASED field indices.
     int ProcessAirfoilData(IncFlow &flow, int n);
     int ProcessSmoothing(IncFlow &flow, double sigma);
     int ProcessVorticity(IncFlow &flow);
+    // 3-D wing workflow: m_vortexcoreVar contains ONE-BASED field indices.
     int ProcessVortexCore(IncFlow &flow, int n, double sigma, std::vector<std::vector<double> > &cores,
             bool outfield = false);
     int GenerateFileSeries();
