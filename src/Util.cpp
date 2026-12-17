@@ -12,8 +12,8 @@ int getRealPowerSpectral(const double *data, double *spectral,
         printf("error: Nfft must be positive in getRealPowerSpectral\n");
         return -1;
     }
-    // prepare wavenumber, lz = 2*pi/beta.  The output is one-sided, so only
-    // bins 0..Nfft/2 are written; callers only need Nfft/2+1 entries.
+    // Both one-sided outputs contain bins 0 through floor(Nfft/2).
+    // beta[i] = 2*pi*i/Tlen.
     double temp = 2.*M_PI/Tlen;
     int nbin = Nfft / 2;
     for(int i=0;i<=nbin;++i)
@@ -62,7 +62,7 @@ int doRealFFT(const double *data, double *spectral,
         printf("error: doRealFFT requires a positive even Nfft\n");
         return -1;
     }
-    // prepare wavenumber, lz = 2*pi/beta, beta is circular frequency, i.e. omega
+    // Angular frequency spacing is 2*pi/Tlen.
     double temp = 2.*M_PI/Tlen;
     beta[0] = 0.;
     beta[1] = temp * (Nfft / 2);
@@ -85,8 +85,8 @@ int doRealFFT(const double *data, double *spectral,
         in[i][1] = 0.;
     }
     fftw_execute(pf); 
-    // Fourier coefficients, nektar++ format
-    // [0], [cos N/2] not 0 in Nektar++, [cos 1], [sin 1] not -1 in Nektar++, [cos 2], [sin 2], ...
+    // Only the interior modes combine two conjugate bins. The forward FFT
+    // uses a negative exponent, so the sine coefficient uses -Im(out[i]).
     temp = 1. / double(Nfft);
     spectral[0] = out[0][0] * temp;
     spectral[1] = out[Nfft/2][0] * temp;

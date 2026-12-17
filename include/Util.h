@@ -234,8 +234,9 @@ int myRound(T x) {
 int getRealPowerSpectral(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft);
 
-// Real Fourier coefficients in Nektar++ format.  Nfft must be even and
-// spectral/beta must each provide Nfft entries.
+// Nfft must be positive and even. Each output has Nfft entries.
+// spectral stores the mean, Nyquist coefficient, then cosine/sine pairs
+// for modes 1 through Nfft/2 - 1. beta uses opposite signs for each pair.
 int doRealFFT(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft);
 

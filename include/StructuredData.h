@@ -39,8 +39,8 @@ public:
     StructuredData& operator=(const StructuredData & data);
     int OutputData(std::string filename, const bool info = true);
     int InputData(std::string filename, const bool info = true);
-    // func receives {x, y, z, existing physics fields...}; the field being
-    // added is not included in the argument vector.
+    // func receives the stored coordinates in order, followed by all existing
+    // physics fields. The first field starts at index GetNumCoords().
     int AddPhysics(std::string var, double (*func)(std::vector<double>));
     int AddPhysics(std::string var, const std::vector<double> &data);
     int RemovePhysics(int i);
@@ -56,7 +56,8 @@ public:
                      std::vector<double> &odata);
     // Ns, Ne and skip must have the same number of entries as big.m_N.
     // Ne is an EXCLUSIVE upper bound: indices are Ns, Ns+skip, ... < Ne.
-    // The target grid spacing is big.m_dx[i] * skip[i].
+    // Spacing is big.m_dx[i] * skip[i] for directions with multiple target
+    // points and 1 for directions with a single target point.
     int CopyAsSubDomain(const std::vector<int> &Ns, const std::vector<int> &Ne,
                         const std::vector<int> &skip, std::map<int, double> &field,
                         const StructuredData & big);

@@ -201,8 +201,7 @@ int FindAllLocMaxIn2DGraph(const std::vector<int> &N,
         for(int i=0; i<N[0]*N[1]; ++i) {
             data[i] = -data[i];
         }
-        // threshold has the sign of the original field, so negate it together
-        // with the data (pass a negative threshold for minima).
+        // Negating both sides turns value < threshold into -value > -threshold.
         threshold = -threshold;
     }
     cores.clear();

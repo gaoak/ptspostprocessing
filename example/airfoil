@@ -16,9 +16,12 @@ output  sdata%d.plt
 #standard deviation of Gauss smoother
 sigma 0.02,0.01
 #parameter for vortex core extraction
-#calculate vorticity and Q, u,v,w,p,W_x,W_y,W_z,Q
+#Airfoil mode always computes vorticity and Q. For XY input u,v,p the fields become u,v,p,W_z,Q.
 calculateVorticityQ 1
-#which vector variable to use p(-4), Q(8), start from 0 (zero-based) for airfoil config, should be 4 int
+#Use at least four zero-based field indices. All selected fields appear in the output.
+#Here 0,1,4,3 uses Q for radii and Gamma and searches for W_z maxima.
+#For the same input, 0,1,3,4 uses W_z for radii and Gamma and searches for Q maxima.
+#A negative fourth entry selects minima (e.g. -2 for pressure minima).
 vortexcorevar 0,1,4,3
 threshold 1
 vortexcenterfile vortex%d.dat
