@@ -39,7 +39,7 @@ public:
     StructuredData& operator=(const StructuredData & data);
     int OutputData(std::string filename, const bool info = true);
     int InputData(std::string filename, const bool info = true);
-    int AddPhysics(std::string var, void func());
+    int AddPhysics(std::string var, double (*func)(std::vector<double>));
     int AddPhysics(std::string var, const std::vector<double> &data);
     int RemovePhysics(int i);
     int Smoothing(double sigma, std::vector<int> &field, bool inplace = true);
@@ -71,6 +71,7 @@ public:
     inline std::vector<int> GetN() const {return m_N;}
     inline std::vector<double> GetOrigion() {return m_axis.m_o;}
     inline std::vector<double> GetDetx() const {return m_dx;}
+    inline std::vector<std::vector<double> > GetAxis() const {return m_axis.m_e;}
     inline int GetTotPoints() const {return m_Np;}
     inline std::string GetPhysVarName(int i) const {return m_vars[(int)m_x.size()+i];}
     inline std::vector<double> & GetPhys(int i) {return m_phys[i]; }

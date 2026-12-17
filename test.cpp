@@ -1,322 +1,561 @@
 #include<iostream>
+#include<iomanip>
+#include<fstream>
 #include<string>
 #include<vector>
 #include<map>
-#include<tuple>
+#include<cmath>
+#include<cstdio>
+#include<algorithm>
 #include "Dataprocessing.h"
 #include "Util.h"
 #include "StructuredData.h"
 #include "IncFlow.h"
+#include "LineData.h"
+#include "UtilGraph.h"
 
 using namespace std;
 
-std::map<bool, std::string> testresults = {{true, "pass"},{false, "+++++++fail!!!!!!!!!!!!!!!!!!!!!!"}};
+static int g_failures = 0;
 
-int testfftw() {
-    std::vector<double> data0(8, 0.);
-    for (size_t i=0; i<data0.size(); ++i)
-    {
-        double t = i * 2. * M_PI / data0.size();
-        data0[i] = sin(t) + 0.5* cos(3 * t)  + sin(3 * t) + 2.;
+static void Check(bool ok, const char * name, double value = 0.) {
+    printf("%-48s %s (value=%g)\n", name, ok ? "pass" : "FAIL", value);
+    if(!ok) {
+        ++g_failures;
     }
-    std::vector<double> spectral(data0.size());
-    std::vector<double> beta(data0.size());
-    doRealFFT(data0.data(), spectral.data(), beta.data(), 2.*M_PI, data0.size());
-    for (size_t i=0; i<data0.size(); ++i)
-    {
-        printf("%3lu: %f, %f, %g\n", i, data0[i], beta[i], spectral[i]);
-    }
-    return 0;
 }
 
-int test_weight(int padding) {
+static void CheckClose(double a, double b, double tol, const char * name) {
+    Check(fabs(a-b) <= tol, name, a);
+}
+
+static void test_index();
+static void test_weights();
+static void test_fft();
+static void test_coordsystem();
+static void test_structuredData();
+static void test_singletons();
+static void test_subdomain();
+static void test_interpolation();
+static void test_fileio();
+static void test_line();
+static void test_vorticity();
+static void test_utilgraph();
+
+static double func_linear(std::vector<double> p) {
+    return p[0] * p[1] * p[2];
+}
+static double func_one(std::vector<double> p) {
+    (void)p;
+    return 1.;
+}
+static double func_wave(std::vector<double> p) {
+    return sin(8. * M_PI * p[0]);
+}
+static double func_xy(std::vector<double> p) {
+    return p[0] + p[1];
+}
+static double func_xz(std::vector<double> p) {
+    return p[0] + p[2];
+}
+static double func_yz(std::vector<double> p) {
+    return p[1] + p[2];
+}
+static double func_uminusy(std::vector<double> p) {
+    return -p[1];
+}
+static double func_x(std::vector<double> p) {
+    return p[0];
+}
+static double func_y(std::vector<double> p) {
+    return p[1];
+}
+static double func_z(std::vector<double> p) {
+    return p[2];
+}
+static double func_zero(std::vector<double> p) {
+    (void)p;
+    return 0.;
+}
+static double func_uminusz(std::vector<double> p) {
+    return -p[2];
+}
+
+static void test_index() {
+    std::vector<std::vector<int> > grids = {
+        {4,2,3}, {2,1,3}, {1,2,3}, {1,2,1}, {4,2,1}, {1,1,1}
+    };
+    int bad = 0;
+    for(size_t g=0; g<grids.size(); ++g) {
+        const std::vector<int> &N = grids[g];
+        int Np = 1;
+        for(size_t i=0; i<N.size(); ++i) {
+            Np *= N[i];
+        }
+        std::vector<int> ind(N.size(), 0);
+        for(int i=0; i<Np; ++i) {
+            invIndex(N, i, ind);
+            int check = Index(N, ind);
+            if(check != i) {
+                ++bad;
+            }
+        }
+    }
+    Check(bad == 0, "index/invIndex round trip", bad);
+}
+
+static void test_weights() {
     KernelSmooth ker;
     double sum = 0.;
+    const int padding = 6;
     for(int i=-padding; i<=padding; ++i) {
-        double tmp = ker.GW(i, padding);
-        sum += tmp;
+        sum += ker.GW(i, padding);
     }
-    printf("\ntest weight: sum %g, %s\n", sum-1., testresults[fabs(sum-1.)<1E-14].c_str());
-    return 0;
+    CheckClose(sum, 1., 1e-14, "kernel weights sum to 1");
+    CheckClose(ker.GW(100, padding), 0., 0., "kernel out of range returns 0");
 }
 
-int test_index(std::vector<int> &N) {
-    int Np = N[0];
-    for(int i=1; i<(int)N.size(); ++i) {
-        Np *= N[i];
+static void test_fft() {
+    const int N = 8;
+    const double Tlen = 2. * M_PI;
+    std::vector<double> data(N), spectral(N), beta(N);
+    for(int i=0; i<N; ++i) {
+        double t = i * 2. * M_PI / N;
+        data[i] = 2. + sin(t) + 0.5*cos(3.*t) + sin(3.*t);
     }
-    std::vector<int> ind(N.size());
-    int failcount = 0;
-    for(int i=0; i<Np; ++i) {
-        invIndex(N, i, ind);
-        int tmp = Index(N, ind);
-        //printf("%d, (", i);
-        for(int j=0; j<(int)ind.size(); ++j) {
-            ;//printf("%d,",ind[j]);
-        }
-        //printf("), %d\n", tmp);
-        failcount += i != tmp;
+    Check(doRealFFT(data.data(), spectral.data(), beta.data(), Tlen, N) == 0,
+          "doRealFFT returns success");
+    CheckClose(spectral[0], 2., 1e-12, "doRealFFT DC coefficient");
+    CheckClose(spectral[3], 1., 1e-12, "doRealFFT sin(1) coefficient");
+    CheckClose(spectral[6], 0.5, 1e-12, "doRealFFT cos(3) coefficient");
+    CheckClose(spectral[7], 1., 1e-12, "doRealFFT sin(3) coefficient");
+    CheckClose(beta[1], 4., 1e-12, "doRealFFT Nyquist frequency");
+    CheckClose(beta[6], 3., 1e-12, "doRealFFT cos(3) frequency");
+    Check(doRealFFT(data.data(), spectral.data(), beta.data(), Tlen, N+1) < 0,
+          "doRealFFT rejects odd Nfft");
+
+    // One-sided power spectral: constant signal.
+    std::vector<double> constData(N, 1.);
+    std::vector<double> psd(N/2+1), freq(N/2+1);
+    Check(getRealPowerSpectral(constData.data(), psd.data(), freq.data(),
+                               Tlen, N) == 0, "getRealPowerSpectral returns success");
+    CheckClose(psd[0], Tlen, 1e-12, "PSD DC of constant signal");
+    CheckClose(psd[1], 0., 1e-12, "PSD non-DC of constant signal");
+    CheckClose(freq[1], 1., 1e-12, "PSD frequency bin 1");
+
+    // Nyquist term of a (-1)^n signal should not be halved.
+    std::vector<double> nyq(N), psdNyq(N/2+1), freqNyq(N/2+1);
+    for(int i=0; i<N; ++i) {
+        nyq[i] = (i % 2 == 0) ? 1. : -1.;
     }
-    printf("test index: %d, %s\n", failcount, testresults[!failcount].c_str());
-    return 0;
+    getRealPowerSpectral(nyq.data(), psdNyq.data(), freqNyq.data(), Tlen, N);
+    CheckClose(psdNyq[N/2], Tlen, 1e-12, "PSD Nyquist term");
 }
 
-int TestSummary() {
-    test_weight(6);
-    std::vector<int> N = {4,2,3};
-    test_index(N);
-    N={2,1,3};
-    test_index(N);
-    N={1,2,3};
-    test_index(N);
-    N={1,2,1};
-    test_index(N);
-    N={4,2,1};
-    test_index(N);
-    N={2,3};
-    test_index(N);
-    N={1,2};
-    test_index(N);
-    N={4,1};
-    test_index(N);
-    N={4,2,3,5};
-    test_index(N);
-    return 0;
+static void test_coordsystem() {
+    // Orthogonal rotated basis.
+    std::vector<double> origin = {0.1, -0.2, 0.3};
+    std::vector<std::vector<double> > axis = {
+        {1., 1., 0.}, {-1., 1., 0.}, {0., 0., 1.}
+    };
+    CoordSystem cs(origin, axis);
+    std::vector<double> comp = {0.7, -0.4, 1.3};
+    std::vector<double> phys = comp;
+    cs.ToPhysCoord(phys);
+    cs.ToCompCoord(phys);
+    bool ok = true;
+    for(int i=0; i<3; ++i) {
+        ok = ok && fabs(phys[i] - comp[i]) < 1e-12;
+    }
+    Check(ok, "CoordSystem orthogonal round trip");
+
+    // Non-orthogonal basis: ToCompCoord must invert the basis matrix.
+    std::vector<std::vector<double> > axis2 = {
+        {1., 1., 0.}, {-1., 1., 1.}, {1., 0., 1.}
+    };
+    CoordSystem cs2(origin, axis2);
+    std::vector<double> comp2 = {0.3, -0.2, 0.5};
+    std::vector<double> phys2 = comp2;
+    cs2.ToPhysCoord(phys2);
+    cs2.ToCompCoord(phys2);
+    ok = true;
+    for(int i=0; i<3; ++i) {
+        ok = ok && fabs(phys2[i] - comp2[i]) < 1e-12;
+    }
+    Check(ok, "CoordSystem non-orthogonal round trip");
 }
 
-double highfreq(std::vector<double> p) {
-    return 0.*(sin(200.*M_PI*p[2]) + sin(200.*M_PI*p[0]) + sin(200.*M_PI*p[1]));
-}
-double lowfreq(std::vector<double> p) {
-    return sin(2.*M_PI*p[1]) * sin(2.*M_PI*p[2]);
-}
-double deriv(std::vector<double> p) {
-    return 2.*M_PI*cos(2.*M_PI*p[1]) * sin(2.*M_PI*p[2]);
-}
-double sinfunc(std::vector<double> p) {
-     return highfreq(p) + lowfreq(p);
-}
-double sinfunc2d(std::vector<double> p) {
-     return sin(2.*M_PI*p[0]) * sin(2.*M_PI*p[1]);
-}
-double exact(std::vector<double> p) {
-    return lowfreq(p);
-}
-double linear(std::vector<double> p) {
-    return p[2]*p[1]*p[0];
-}
-int test_structuredData() {
-    std::vector<int> N = {33,65,33};
-    std::vector<double> range = {-0.5,2.,-0.5, 2.,0,5.5};
-    //origin0, length0, origin1, length1, origin2, length2
+static void test_structuredData() {
+    std::vector<int> N = {17, 17, 17};
+    std::vector<double> range = {-0.5, 2., -0.5, 2., 0., 5.5};
     StructuredData sdata(N, range);
-    sdata.OutputData("coor.csv");
-    sdata.OutputData("coor.plt");
-    sdata.AddPhysics("sin", (void(*)()) sinfunc);
-    double sum = sdata.GetPhysNorm(0,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-0.238695)<1E-6].c_str());
-    std::vector<int> field = {0};
-    sdata.Smoothing(0.02, field, true);
-    sum = sdata.GetPhysNorm(0,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-0.238695)<1E-6].c_str());
+    int idx0 = Index(N, {0, 0, 0});
+    int idx1 = Index(N, {16, 16, 16});
+    int center = Index(N, {8, 8, 8});
+    CheckClose(sdata.GetCoordValue(0, idx0), -0.5, 1e-12, "grid origin x");
+    CheckClose(sdata.GetCoordValue(1, idx0), -0.5, 1e-12, "grid origin y");
+    CheckClose(sdata.GetCoordValue(2, idx0), 0., 1e-12, "grid origin z");
+    CheckClose(sdata.GetCoordValue(0, idx1), 1.5, 1e-12, "grid end x");
+    CheckClose(sdata.GetCoordValue(1, idx1), 1.5, 1e-12, "grid end y");
+    CheckClose(sdata.GetCoordValue(2, idx1), 5.5, 1e-12, "grid end z");
 
-    field[0] = 0;
-    sdata.Diff(field, 1, 6);
-    sum = sdata.GetPhysNorm(1,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-9.70294)<1E-5].c_str());
+    sdata.AddPhysics("linear", func_linear);
+    sdata.AddPhysics("one", func_one);
+    double xc = sdata.GetCoordValue(0, center);
+    double yc = sdata.GetCoordValue(1, center);
+    double zc = sdata.GetCoordValue(2, center);
+    CheckClose(sdata.GetPhysValue(0, center), xc*yc*zc, 1e-12,
+               "AddPhysics function value");
 
-    sdata.AddPhysics("deriv", (void(*)()) deriv);
-    sum = sdata.GetPhysNorm(2,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-9.71776)<1E-5].c_str());
-    std::map<int, double> def = {{2, 2.*M_PI}, {3, 2.*M_PI}};
-    field = {2};
-    def = {{2,0.}};
-    sdata.MaskBoundary(0.1, field, def);
-    sdata.OutputData("testfile.plt");
-    sum = sdata.GetPhysNorm(2,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-7.08265)<1E-5].c_str());
-    sum = sdata.GetPhysNorm(2, -1);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-1.)<1E-10].c_str());
-    //extract plane
-    range = {0.0,0.5,-0.5,0.5,0,2.75};
-    std::vector<double> planedata;
-    std::pair<int, int> plane = std::make_pair(0, 16);
-    ShiftArray<double>(range, -2);
-    std::vector<int> planeN;
-    std::vector<double> phys2(sdata.GetTotPoints());
-    for(size_t i=0; i<phys2.size(); ++i) {
-        phys2[i] = sdata.GetPhysValue(2, i);
+    StructuredData copy = sdata;
+    copy.RemovePhysics(0);
+    Check(copy.GetNumPhys() == 1, "RemovePhysics count");
+    Check(copy.GetPhysVarName(0) == "one", "RemovePhysics keeps correct name");
+    Check(copy.GetCoordID("x") == 0, "RemovePhysics keeps coordinate names");
+
+    std::vector<int> field = {1};
+    double before = sdata.GetPhysNorm(1, 2);
+    sdata.Smoothing(0.2, field, true);
+    double after = sdata.GetPhysNorm(1, 2);
+    CheckClose(after, before, 1e-12, "Smoothing preserves constant field");
+
+    std::vector<int> oneField = {1};
+    sdata.Smoothing(0., oneField, false);
+    Check(sdata.GetPhysID("S(one)") >= 0, "Smoothing non-inplace variable name");
+
+    // Smoothing on a 1-D (singleton y/z) grid should reduce variance.
+    StructuredData line({65, 1, 1}, {-0.5, 2., 0., 0., 0., 0.});
+    line.AddPhysics("wave", func_wave);
+    double waveBefore = line.GetPhysNorm(0, 2);
+    std::vector<int> waveField = {0};
+    line.Smoothing(0.05, waveField, true);
+    double waveAfter = line.GetPhysNorm(0, 2);
+    Check(waveAfter < waveBefore, "Smoothing reduces wave variance");
+
+    field = {0};
+    sdata.Diff(field, 0, 4);
+    int did = sdata.GetPhysID("linear_x");
+    Check(did >= 0, "Diff variable name");
+    if(did >= 0) {
+        CheckClose(sdata.GetPhysValue(did, center), yc*zc, 1e-10,
+                   "Diff of x*y*z with respect to x");
     }
-    sdata.ExtractPlane(phys2, plane, {8,16,0,32,0,16}, planeN, planedata);
-    StructuredData tmp(planeN, range);
-    tmp.AddPhysics("deriv", planedata);
-    tmp.OutputData("plane0.plt");
-    sum = tmp.GetPhysNorm(0,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-8.48457)<1E-5].c_str());
-    plane = std::make_pair(1, 32);
-    ShiftArray<double>(range, -2);
-    sdata.ExtractPlane(phys2, plane, {8,16,0,32,0,16}, planeN, planedata);
-    StructuredData tmp1(planeN, range);
-    tmp1.AddPhysics("deriv", planedata);
-    tmp1.OutputData("plane1.plt");
-    sum = tmp1.GetPhysNorm(0,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-19.7392)<1E-4].c_str());
-    plane = std::make_pair(2, 16);
-    ShiftArray<double>(range, -2);
-    sdata.ExtractPlane(phys2, plane, {8,16,0,32,0,16}, planeN, planedata);
-    StructuredData tmp2(planeN, range);
-    tmp2.AddPhysics("deriv", planedata);
-    tmp2.OutputData("plane2.plt");
-    sum = tmp2.GetPhysNorm(0,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-16.9691)<1E-4].c_str());
-    //3D rotation data
-    sdata = StructuredData(N, range, {{1,1,0.},{-1,1,0},{1,1,1}});
-    sdata.AddPhysics("sin", (void(*)()) sinfunc2d);
+    std::map<int, double> def = {{0, 0.}};
     field = {0};
-    sdata.Smoothing(0.02, field, true);
-    sdata.OutputData("3drot.plt");
-    ///////////test 2D
-    std::vector<int> N2d = {33,65};
-    std::vector<double> range2d = {-0.5,2.,-0.5,2.};
-    StructuredData sdata2d(N2d, range2d);
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(0, Index(N2d, {32,64}))-1.5)<1E-4].c_str());
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(1,Index(N2d, {32,64}))-1.5)<1E-4].c_str());
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(0,0)+0.5)<1E-4].c_str());
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(1, 0)+0.5)<1E-4].c_str());
-    sdata2d.OutputData("2d.plt");
-    sdata2d = StructuredData(N2d, range2d, {{1,1},{-1,1}});
-    sdata2d.AddPhysics("sin", (void(*)()) sinfunc2d);
-    field = {0};
-    sdata2d.Smoothing(0.02, field, true);
-    sdata2d.OutputData("2drot.plt");
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(0,Index(N2d, {32,64}))+0.5)<1E-4].c_str());
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(1,Index(N2d, {32,64}))+0.5-2*sqrt(2.0))<1E-4].c_str());
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(0,0)+0.5)<1E-4].c_str());
-    printf("test structuredData 2d %s\n", testresults[fabs(sdata2d.GetCoordValue(1,0)+0.5)<1E-4].c_str());
-    sum = sdata2d.GetPhysNorm(0,2);
-    printf("test structuredData %g, %s\n", sum, testresults[fabs(sum-0.245466)<1E-6].c_str());
-    return 0;
+    double centerLinear = sdata.GetPhysValue(0, center);
+    sdata.MaskBoundary(0.1, field, def);
+    CheckClose(sdata.GetPhysValue(0, Index(N, {0, 8, 8})), 0., 1e-14,
+               "MaskBoundary masks boundary");
+    CheckClose(sdata.GetPhysValue(0, center), centerLinear, 1e-12,
+               "MaskBoundary keeps interior");
 }
 
-int test_fileio() {
-    StructuredData sdata({33,65,33},{-0.5,2.,-0.5,2.,0,5.5});
-    sdata.InputData("testfile.plt");
-    double sum = sdata.GetPhysNorm(2,2);
-    printf("test fileio %g, %s\n", sum, testresults[fabs(sum-7.08265)<1E-5].c_str());
-    sdata.OutputData("plt.dat");
-    sdata.OutputData("plt.csv");
-    sdata.OutputData("plt.plt");
-    //
-    sdata.InputData("plt.csv");
-    sum = sdata.GetPhysNorm(2,2);
-    printf("test fileio %g, %s\n", sum, testresults[fabs(sum-7.08265)<1E-5].c_str());
-    sdata.OutputData("plt_csv.dat");
-    //
-    sdata.InputData("plt.plt");
-    sum = sdata.GetPhysNorm(2,2);
-    printf("test fileio %g, %s\n", sum, testresults[fabs(sum-7.08265)<1E-5].c_str());
-    sdata.OutputData("plt_plt.dat");
-    //2d io
-    sdata.InputData("2drot.plt");
-    sum = sdata.GetPhysNorm(0,2);
-    printf("test fileio %g, %s\n", sum, testresults[fabs(sum-0.245466)<1E-6].c_str());
-    sdata.OutputData("2drot_reload.dat");
-    sdata.OutputData("2drot_reload.plt");
-    //3d rot
-    sdata.InputData("3drot.plt");
-    sdata.OutputData("3drot_reload.plt");
-    sdata.OutputData("3drot_reload.dat");
-    return 0;
-}
-
-int test_subdomain() {
-    StructuredData sdata({33,65,33},{-0.5,2.,-0.5,2.,0,5.5});
-    std::map<int, double> field = {{0,0.}, {1,0.}, {2,0.}};
-    sdata.InputData("testfile.plt");
-    double sum = sdata.GetPhysNorm(2,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-7.08265)<1E-5].c_str());
-    StructuredData sub1;
-    sub1.CopyAsSubDomain({8,16,8},{17,33,17},{1,1,1}, field, sdata);
-    sub1.OutputData("sub1.plt");
-    sum = sub1.GetPhysNorm(2,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-10.7204)<1E-4].c_str());
-    sub1.CopyAsSubDomain({8,16,8},{17,33,17},{2,2,1}, field, sdata);
-    sub1.OutputData("sub2.plt");
-    sum = sub1.GetPhysNorm(2,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-11.2498)<1E-4].c_str());
-    //
-    IncFlow sflow({33,65,33},{-0.5,2.,-0.5,2.,0,5.5}, "0012", {15,0.,5.});
-    sflow.InputData("testfile.plt");
-    sum = sflow.GetPhysNorm(2,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-7.08265)<1E-5].c_str());
-    IncFlow sub2;
-    sub2.CopyAsSubDomain({8,16,8},{17,33,17},{1,1,1}, field, sflow);
-    sum = sub2.GetPhysNorm(2,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-10.7204)<1E-4].c_str());
-    sub2.OutputData("ssub1.plt");
-    sub2.CopyAsSubDomain({8,16,8},{17,33,17},{2,2,1}, field, sflow);
-    sum = sub2.GetPhysNorm(2,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-11.2498)<1E-4].c_str());
-    sub2.OutputData("ssub2.plt");
-    //test coarsen
-    StructuredData coar;
-    field = {{1,0.}, {2,0.}, {3,0},{4,0},{9,0}};
-    coar.CopyAsSubDomain({0,0,0},{33,65,33},{2,2,2}, field, sdata);
-    sum = coar.GetPhysNorm(1,2);
-    printf("test subdomain %g, %s\n", sum, testresults[fabs(sum-6.60311)<1E-5].c_str());
-    coar.OutputData("coarsen.plt");
-    return 0;
-}
-
-int test_interpolation() {
-    std::map<int, double> field = {{0,0.},{1,0},{2,0},{3,0},{4,0}};
-    StructuredData sdata({17,17,17},{-0.5,2.,-0.5,2.,0,5.5}), data2;
-    sdata.AddPhysics("linear", (void(*)())linear);
-    sdata.AddPhysics("sin", (void(*)())sinfunc);
-    double sum = sdata.GetPhysNorm(0,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-4.06189)<1E-5].c_str());
-    sum = sdata.GetPhysNorm(1,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-0.221453)<1E-6].c_str());
-    sdata.OutputData("interporigin.plt");
-    data2 = sdata;
-    data2.InterpolateFrom(sdata, field);
-    sum = data2.GetPhysNorm(0,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-4.06189)<1E-5].c_str());
-    sum = data2.GetPhysNorm(1,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-0.221453)<1E-6].c_str());
-    data2.OutputData("interp3dsame.plt");
-    data2 = StructuredData({65,65,129},{-0.5,2.,-0.5,2.,0,5.5}, {{1,1,0.},{-1,1,1},{1,0,1}});
-    data2.InterpolateFrom(sdata, field);
-    sum = data2.GetPhysNorm(0,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-0.895969)<1E-6].c_str());
-    sum = data2.GetPhysNorm(1,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-0.0436265)<1E-7].c_str());
-    data2.OutputData("interp3d.plt");
-    data2 = StructuredData({65,65,1},{-0.5,2.,-0.5,2.,1}, {{1,1,0.},{-1,1,1},{1,0,1}});
-    data2.InterpolateFrom(sdata, field);
-    sum = data2.GetPhysNorm(0,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-0.0938391)<1E-7].c_str());
-    sum = data2.GetPhysNorm(1,2);
-    printf("test interpolation %g, %s\n", sum, testresults[fabs(sum-0.0512146)<1E-7].c_str());
-    data2.OutputData("interp2d.plt");
-    //2D interp
-    StructuredData subdata2({22,22,1},{-0.5,2.,-0.5,2.,1}, {{1,1,0.},{-1,1,1},{1,0,1}});
-    subdata2.InterpolateFrom(data2, field);
-    subdata2.OutputData("interpsub2d.plt");
-    //point
+static void test_singletons() {
+    // 2-D XY plane: N = {nx, ny, 1}
+    StructuredData xy({9, 9, 1}, {-0.5, 1., -0.5, 1., 0., 0.});
+    xy.AddPhysics("xy", func_xy);
+    xy.ResetAxis();
+    double x = -0.5 + 0.125 * 2.5;
+    double y = -0.5 + 0.125 * 3.5;
+    std::map<int, double> field = {{0, 0.}};
     std::map<int, double> value;
-    sdata.InterpolatePoint ({-0.595777387263203506, 0.919303221756027966, 1.75754030295902952},
-                            field, value);
-    printf("test interpolation %s\n", testresults[fabs(value[0]-0.)<1E-5].c_str());
-    printf("test interpolation %s\n", testresults[fabs(value[1]-0.)<1E-5].c_str());
-    return 0;
+    Check(xy.InterpolatePoint({x, y, 0.}, field, value) > 0,
+          "XY interpolation succeeds");
+    CheckClose(value[0], x + y, 1e-12, "XY interpolation value");
+
+    // 2-D XZ plane: N = {nx, 1, nz}
+    StructuredData xz({9, 1, 9}, {-0.5, 1., 0., 0., 0., 1.});
+    xz.AddPhysics("xz", func_xz);
+    xz.ResetAxis();
+    double z = 0.125 * 4.5;
+    x = -0.5 + 0.125 * 2.5;
+    Check(xz.InterpolatePoint({x, 0., z}, field, value) > 0,
+          "XZ interpolation succeeds");
+    CheckClose(value[0], x + z, 1e-12, "XZ interpolation value");
+
+    // 2-D YZ plane: N = {1, ny, nz}
+    StructuredData yz({1, 9, 9}, {0., 0., -0.5, 1., 0., 1.});
+    yz.AddPhysics("yz", func_yz);
+    yz.ResetAxis();
+    y = -0.5 + 0.125 * 3.5;
+    z = 0.125 * 4.5;
+    Check(yz.InterpolatePoint({0., y, z}, field, value) > 0,
+          "YZ interpolation succeeds");
+    CheckClose(value[0], y + z, 1e-12, "YZ interpolation value");
 }
+
+static void test_subdomain() {
+    std::vector<int> N = {9, 9, 9};
+    std::vector<double> range = {-0.5, 2., -0.5, 2., 0., 5.5};
+    StructuredData big(N, range);
+    big.AddPhysics("linear", func_linear);
+    std::map<int, double> field = {{0, 0.}};
+
+    StructuredData sub;
+    int r = sub.CopyAsSubDomain({2, 2, 2}, {8, 8, 8}, {2, 2, 2}, field, big);
+    Check(r >= 0, "CopyAsSubDomain succeeds");
+    std::vector<int> sN = sub.GetN();
+    Check(sN.size() == 3 && sN[0] == 4 && sN[1] == 4 && sN[2] == 4,
+          "CopyAsSubDomain divisible count");
+    int b0 = Index(N, {2, 2, 2});
+    CheckClose(sub.GetCoordValue(0, 0), big.GetCoordValue(0, b0), 1e-12,
+               "CopyAsSubDomain origin x");
+    CheckClose(sub.GetCoordValue(1, 0), big.GetCoordValue(1, b0), 1e-12,
+               "CopyAsSubDomain origin y");
+    CheckClose(sub.GetCoordValue(2, 0), big.GetCoordValue(2, b0), 1e-12,
+               "CopyAsSubDomain origin z");
+    CheckClose(sub.GetPhysValue(0, 0), big.GetPhysValue(0, b0), 1e-12,
+               "CopyAsSubDomain first value");
+
+    StructuredData single;
+    r = single.CopyAsSubDomain({4, 4, 4}, {4, 4, 4}, {1, 1, 1}, field, big);
+    Check(r >= 0 && single.GetTotPoints() == 1,
+          "CopyAsSubDomain single point");
+    int b4 = Index(N, {4, 4, 4});
+    CheckClose(single.GetPhysValue(0, 0), big.GetPhysValue(0, b4), 1e-12,
+               "CopyAsSubDomain single value");
+
+    StructuredData nondiv;
+    r = nondiv.CopyAsSubDomain({0, 0, 0}, {5, 5, 5}, {2, 2, 2}, field, big);
+    sN = nondiv.GetN();
+    Check(r >= 0 && sN[0] == 3 && sN[1] == 3 && sN[2] == 3,
+          "CopyAsSubDomain non-divisible count");
+    int last = Index(sN, {2, 2, 2});
+    int bLast = Index(N, {4, 4, 4});
+    CheckClose(nondiv.GetCoordValue(0, last), big.GetCoordValue(0, bLast), 1e-12,
+               "CopyAsSubDomain last coordinate");
+
+    StructuredData bad;
+    r = bad.CopyAsSubDomain({5, 5, 5}, {4, 4, 4}, {1, 1, 1}, field, big);
+    Check(r < 0, "CopyAsSubDomain rejects invalid range");
+}
+
+static void test_interpolation() {
+    std::vector<int> N = {17, 17, 17};
+    std::vector<double> range = {-0.5, 2., -0.5, 2., 0., 5.5};
+    StructuredData origin(N, range);
+    origin.AddPhysics("linear", func_linear);
+    double dx = 2. / 16.;
+    double dy = 2. / 16.;
+    double dz = 5.5 / 16.;
+    double x = -0.5 + dx * 3.3;
+    double y = -0.5 + dy * 4.7;
+    double z = dz * 5.2;
+    std::map<int, double> field = {{0, 0.}};
+    std::map<int, double> value;
+    Check(origin.InterpolatePoint({x, y, z}, field, value) > 0,
+          "InterpolatePoint succeeds");
+    CheckClose(value[0], x*y*z, 1e-10, "InterpolatePoint linear field");
+
+    Check(origin.InterpolatePoint({10., y, z}, field, value) == 0,
+          "InterpolatePoint rejects outside point");
+    CheckClose(value[0], 0., 0., "InterpolatePoint keeps default outside");
+
+    StructuredData target(N, range);
+    target.InterpolateFrom(origin, field);
+    double maxDiff = 0.;
+    for(int i=0; i<origin.GetTotPoints(); ++i) {
+        maxDiff = std::max(maxDiff,
+            fabs(target.GetPhysValue(0, i) - origin.GetPhysValue(0, i)));
+    }
+    Check(maxDiff < 1e-10, "InterpolateFrom reproduces grid values", maxDiff);
+}
+
+static void test_fileio() {
+    std::vector<int> N = {9, 9, 9};
+    std::vector<double> range = {-0.5, 2., -0.5, 2., 0., 5.5};
+    StructuredData sdata(N, range);
+    sdata.AddPhysics("linear", func_linear);
+    sdata.AddPhysics("one", func_one);
+    double n0 = sdata.GetPhysNorm(0, 2);
+    double n1 = sdata.GetPhysNorm(1, 2);
+    Check(sdata.OutputData("ptstest_out.plt", false) > 0, "write .plt");
+    Check(sdata.OutputData("ptstest_out.csv", false) > 0, "write .csv");
+    Check(sdata.OutputData("ptstest_out.dat", false) > 0, "write .dat");
+
+    StructuredData in;
+    int r = in.InputData("ptstest_out.plt", false);
+    Check(r >= 0, "read .plt");
+    Check(in.GetNumPhys() == 2, "read .plt physics count");
+    Check(in.GetN() == N, "read .plt grid size");
+    CheckClose(in.GetPhysNorm(0, 2), n0, 1e-4, "read .plt field 0 norm");
+    CheckClose(in.GetPhysNorm(1, 2), n1, 1e-4, "read .plt field 1 norm");
+
+    StructuredData inCsv(sdata.GetN(), sdata.GetRange());
+    r = inCsv.InputData("ptstest_out.csv", false);
+    Check(r >= 0, "read .csv");
+    Check(inCsv.GetNumPhys() == 2, "read .csv physics count");
+    CheckClose(inCsv.GetPhysNorm(0, 2), n0, 1e-12, "read .csv field 0 norm");
+    CheckClose(inCsv.GetPhysNorm(1, 2), n1, 1e-12, "read .csv field 1 norm");
+
+    StructuredData missing;
+    Check(missing.InputData("ptstest_missing.plt", false) < 0,
+          "missing file is rejected");
+
+    std::remove("ptstest_out.plt");
+    std::remove("ptstest_out.csv");
+    std::remove("ptstest_out.dat");
+}
+
+static void test_line() {
+    {
+        std::ofstream file("ptstest_line.txt");
+        file << "variables = x,y,u\n";
+        file << "0 0 1\n1 0 2\n2 0 3\n";
+    }
+    std::vector<std::string> vars = {"x", "y", "u"};
+    LineData line;
+    Check(line.InputData("ptstest_line.txt", vars, true) == 1,
+          "LineData InputData");
+    Check(line.GetTotPoints() == 3, "LineData point count");
+    Check(line.GetPhysID("u") == 0, "LineData physics id");
+    CheckClose(line.Integrate(line.GetPhys(0)), 8., 1e-12,
+               "LineData closed integral");
+
+    // Reloading must not duplicate variable names.
+    Check(line.InputData("ptstest_line.txt", vars, true) == 1,
+          "LineData reload");
+    Check(line.GetNumPhys() == 1, "LineData reload physics count");
+    Check(line.GetPhysVarName(0) == "u", "LineData reload variable name");
+    line.RemovePhysics(0);
+    Check(line.GetNumPhys() == 0, "LineData RemovePhysics count");
+    Check(line.GetNumCoords() == 2, "LineData RemovePhysics coords");
+
+    // A single point line should not access invalid weight indices.
+    {
+        std::ofstream file("ptstest_line_single.txt");
+        file << "variables = x,y,u\n";
+        file << "5 6 7\n";
+    }
+    LineData single;
+    Check(single.InputData("ptstest_line_single.txt", vars, true) == 1,
+          "LineData single point input");
+    Check(single.GetTotPoints() == 1, "LineData single point count");
+    CheckClose(single.Integrate(single.GetPhys(0)), 0., 0.,
+               "LineData single point integral");
+
+    // Interpolate a linear 2-D field onto a line.
+    StructuredData origin({9, 9, 1}, {-0.5, 1., -0.5, 1., 0., 0.});
+    origin.AddPhysics("xy", func_xy);
+    {
+        std::ofstream file("ptstest_line_interp.txt");
+        file << "variables = x,y,u\n";
+        file << "0 0 0\n0.5 0.5 0\n";
+    }
+    LineData interp;
+    Check(interp.InputData("ptstest_line_interp.txt", vars, false) == 1,
+          "LineData interpolation input");
+    std::map<int, double> field = {{0, 0.}};
+    Check(interp.InterpolateFrom(origin, field) == 1,
+          "LineData interpolate field count");
+    int id = interp.GetPhysID("xy");
+    Check(id >= 0, "LineData interpolated variable name");
+    if(id >= 0) {
+        const std::vector<double> &v = interp.GetPhys(id);
+        CheckClose(v[0], 0., 1e-12, "LineData interpolation point 0");
+        CheckClose(v[1], 1., 1e-12, "LineData interpolation point 1");
+    }
+
+    std::remove("ptstest_line.txt");
+    std::remove("ptstest_line_single.txt");
+    std::remove("ptstest_line_interp.txt");
+}
+
+static void test_vorticity() {
+    std::vector<int> N = {9, 9, 9};
+    std::vector<double> range = {-0.5, 2., -0.5, 2., 0., 5.5};
+    IncFlow flow(N, range);
+    flow.AddPhysics("u", func_uminusy);
+    flow.AddPhysics("v", func_x);
+    flow.AddPhysics("w", func_zero);
+    Check(flow.CalculateVorticity() > 0, "CalculateVorticity 3-D returns");
+    int wx = flow.GetPhysID("W_x");
+    int wy = flow.GetPhysID("W_y");
+    int wz = flow.GetPhysID("W_z");
+    int qid = flow.GetPhysID("Q");
+    int did = flow.GetPhysID("Delta");
+    Check(wx >= 0 && wy >= 0 && wz >= 0 && qid >= 0 && did >= 0,
+          "vorticity fields exist");
+    if(wx >= 0 && wy >= 0 && wz >= 0 && qid >= 0 && did >= 0) {
+        double maxErr = 0.;
+        for(int i=0; i<flow.GetTotPoints(); ++i) {
+            maxErr = std::max(maxErr, fabs(flow.GetPhysValue(wx, i)));
+            maxErr = std::max(maxErr, fabs(flow.GetPhysValue(wy, i)));
+            maxErr = std::max(maxErr, fabs(flow.GetPhysValue(wz, i) - 2.));
+            maxErr = std::max(maxErr, fabs(flow.GetPhysValue(qid, i) - 1.));
+            maxErr = std::max(maxErr, fabs(flow.GetPhysValue(did, i) - 1.));
+        }
+        Check(maxErr < 1e-10, "solid rotation vorticity/Q/Delta", maxErr);
+    }
+
+    // Isotropic expansion: P != 0, Delta must be zero.
+    IncFlow flow2(N, range);
+    flow2.AddPhysics("u", func_x);
+    flow2.AddPhysics("v", func_y);
+    flow2.AddPhysics("w", func_z);
+    flow2.CalculateVorticity();
+    int q2 = flow2.GetPhysID("Q");
+    int d2 = flow2.GetPhysID("Delta");
+    if(q2 >= 0 && d2 >= 0) {
+        double maxErr = std::max(fabs(flow2.GetPhysValue(q2, 0) + 1.5),
+                                 fabs(flow2.GetPhysValue(d2, 0)));
+        Check(maxErr < 1e-10, "compressible Q/Delta", maxErr);
+    } else {
+        Check(false, "compressible vorticity fields exist");
+    }
+
+    // 2-D flow in the XZ plane, N = {nx, 1, nz}.
+    std::vector<int> Nxz = {9, 1, 9};
+    std::vector<double> rxz = {-0.5, 2., 0., 0., 0., 5.5};
+    IncFlow flow3(Nxz, rxz);
+    flow3.AddPhysics("u", func_uminusz);
+    flow3.AddPhysics("v", func_zero);
+    flow3.AddPhysics("w", func_x);
+    Check(flow3.CalculateVorticity() > 0, "CalculateVorticity XZ returns");
+    int wy3 = flow3.GetPhysID("W_y");
+    int q3 = flow3.GetPhysID("Q");
+    if(wy3 >= 0 && q3 >= 0) {
+        double maxErr = std::max(fabs(flow3.GetPhysValue(wy3, 0) + 2.),
+                                 fabs(flow3.GetPhysValue(q3, 0) - 1.));
+        Check(maxErr < 1e-10, "XZ vorticity/Q", maxErr);
+    } else {
+        Check(false, "XZ vorticity fields exist");
+    }
+}
+
+static void test_utilgraph() {
+    std::vector<int> N = {7, 7};
+    std::vector<double> data(N[0]*N[1], 0.);
+    data[Index(N, {2, 2})] = -1.;
+    data[Index(N, {4, 4})] = -5.;
+    std::vector<std::vector<int> > cores;
+    int n = FindAllLocMaxIn2DGraph(N, data, cores, 2., false);
+    Check(n == 1, "FindAllLocMax negative threshold count");
+    if(n == 1) {
+        Check(cores[0][0] == 4 && cores[0][1] == 4,
+              "FindAllLocMax negative threshold position");
+    }
+}
+
+// ==== test definitions ====
 
 int main() {
-    TestSummary();
+    test_index();
+    test_weights();
+    test_fft();
+    test_coordsystem();
     test_structuredData();
-    test_fileio();
+    test_singletons();
     test_subdomain();
     test_interpolation();
-    return 0;
+    test_fileio();
+    test_line();
+    test_vorticity();
+    test_utilgraph();
+    if(g_failures == 0) {
+        printf("\nAll tests passed.\n");
+        return 0;
+    }
+    printf("\n%d test(s) FAILED.\n", g_failures);
+    return 1;
 }

@@ -12,7 +12,7 @@
 #include "IncFlow.h"
 class LineData {
 public:
-    LineData(){};
+    LineData():m_Np(0){};
     int OutputData(std::string filename);
     int InputData(std::string filename, std::vector<std::string> &vars, const bool closed = true);
     int AddPhysics(std::string var, const std::vector<double> &data);

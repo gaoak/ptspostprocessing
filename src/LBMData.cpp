@@ -52,50 +52,30 @@ void GenerateStencil(std::vector<int> &Np, std::vector<int> &n1,
     std::vector<std::vector<int>> &index,
     std::vector<std::vector<std::vector<double>>>& weight,
     std::vector<int> &stencil, std::vector<double> &w) {
-    int dim = Np.size();
-    if(dim == 3 && Np[2]==1) {
-        dim = 2;
+    int dim = (int)Np.size();
+    std::vector<int> active;
+    for(int d=0; d<dim; ++d) {
+        if(Np[d] > 1) {
+            active.push_back(d);
+        }
     }
-    if(dim==2 && Np[1]==1) {
-        dim = 1;
-    }
-    if(dim==1) {
-        stencil.push_back(index[0][n1[0]]-1);
-        stencil.push_back(index[0][n1[0]]);
-        w = weight[0][n1[0]];
-    }else if(dim==2) {
-        std::vector<int> id{index[0][n1[0]], index[1][n1[1]], 0};
-        stencil.resize(4);
-        w.resize(4);
-        stencil[0] = Index(Np, id);
-        w[0] = weight[0][n1[0]][1] * weight[1][n1[1]][1];
-        stencil[1] = stencil[0] - 1;
-        w[1] = weight[0][n1[0]][0] * weight[1][n1[1]][1];
-        stencil[2] = stencil[0] - Np[0];
-        w[2] = weight[0][n1[0]][1] * weight[1][n1[1]][0];
-        stencil[3] = stencil[2] - 1;
-        w[3] = weight[0][n1[0]][0] * weight[1][n1[1]][0];
-    }else if(dim==3) {
-        std::vector<int> id{index[0][n1[0]], index[1][n1[1]], index[2][n1[2]]};
-        stencil.resize(8);
-        w.resize(8);
-        stencil[0] = Index(Np, id);
-        w[0] = weight[0][n1[0]][1] * weight[1][n1[1]][1] * weight[2][n1[2]][1];
-        stencil[1] = stencil[0] - 1;
-        w[1] = weight[0][n1[0]][0] * weight[1][n1[1]][1] * weight[2][n1[2]][1];
-        stencil[2] = stencil[0] - Np[0];
-        w[2] = weight[0][n1[0]][1] * weight[1][n1[1]][0] * weight[2][n1[2]][1];
-        stencil[3] = stencil[2] - 1;
-        w[3] = weight[0][n1[0]][0] * weight[1][n1[1]][0] * weight[2][n1[2]][1];
-
-        stencil[4] = stencil[0] - Np[0] * Np[1];
-        w[4] = weight[0][n1[0]][1] * weight[1][n1[1]][1] * weight[2][n1[2]][0];
-        stencil[5] = stencil[4] - 1;
-        w[5] = weight[0][n1[0]][0] * weight[1][n1[1]][1] * weight[2][n1[2]][0];
-        stencil[6] = stencil[4] - Np[0];
-        w[6] = weight[0][n1[0]][1] * weight[1][n1[1]][0] * weight[2][n1[2]][0];
-        stencil[7] = stencil[6] - 1;
-        w[7] = weight[0][n1[0]][0] * weight[1][n1[1]][0] * weight[2][n1[2]][0];
+    int k = (int)active.size();
+    int nstencil = 1 << k;
+    stencil.resize(nstencil);
+    w.resize(nstencil);
+    for(int mask=0; mask<nstencil; ++mask) {
+        std::vector<int> id(dim, 0);
+        double wt = 1.;
+        for(int j=0; j<k; ++j) {
+            int d = active[j];
+            int t = n1[d];
+            int upper = index[d][t];
+            int bit = (mask >> j) & 1;
+            id[d] = bit ? upper : upper-1;
+            wt *= weight[d][t][bit];
+        }
+        stencil[mask] = Index(Np, id);
+        w[mask] = wt;
     }
 }
 
@@ -107,6 +87,10 @@ void GenerateStencil(std::vector<int> &Np, std::vector<int> &n1,
 ***/
 int LBMData::Interpolation(std::vector<std::vector<double>> &x, std::vector<std::vector<double>> &u,
     std::vector<std::vector<double>> &x1, std::vector<std::vector<double>> &u1) {
+    if(x.size() != x1.size()) {
+        printf("error: source and target interpolation dimensions differ\n");
+        return -1;
+    }
     std::vector<int> Np;
     std::vector<int> Np1;
     int Ntot1 = 1;

@@ -99,8 +99,10 @@ double NACAmpxx::halfdt(double x) {
 }
 
 double NACAmpxx::roundTrailingSize() {
-    double x;
-    calculateTrailingRadius(x);
+    double x = 1.;
+    if(calculateTrailingRadius(x) < 0.) {
+        return 0.;
+    }
     return 1. - x;
 }
 
@@ -135,13 +137,23 @@ double NACAmpxx::calculateTrailingRadius(double &xtmp) {
     x[1] = 0.9999; xtmp = x[1];
     f[0] = testRadius(x[0], rtmp);
     f[1] = testRadius(xtmp, rtmp);
-    while(fabs(f[1])>eps) {
+    int iteration = 0;
+    while(fabs(f[1])>eps && iteration++ < 200) {
+        if(fabs(f[1] - f[0]) < 1E-300) {
+            return -1.;
+        }
         xtmp = ( x[0]*f[1]-x[1]*f[0] )/( f[1]-f[0] );
+        if(xtmp < 0. || xtmp > 1. || !std::isfinite(xtmp)) {
+            return -1.;
+        }
         ftmp = testRadius(xtmp, rtmp);
         x[0] = x[1];
         f[0] = f[1];
         x[1] = xtmp;
         f[1] = ftmp;
+    }
+    if(fabs(f[1]) > eps) {
+        return -1.;
     }
     return rtmp;
 }
@@ -202,6 +214,8 @@ static double distance(std::vector<double> p0, std::vector<double> p1) {
     return sqrt((p0[0] - p1[0])*(p0[0] - p1[0]) + (p0[1] - p1[1])*(p0[1] - p1[1]));
 }
 void NACAmpxx::calculateArcTable() {
+    m_arcu.clear();
+    m_arcd.clear();
 	double xmid = 0.1;
 	int N0 = 1000;
 	int N1 = 900;

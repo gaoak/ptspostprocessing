@@ -13,6 +13,12 @@ KernelSmooth::KernelSmooth() {
 }
 
 void KernelSmooth::UpdateWeight(double sigmaintegerwidth, double cutoff, int kernel) {
+    if(sigmaintegerwidth < 0.) {
+        sigmaintegerwidth = 0.;
+    }
+    if(cutoff < 0.) {
+        cutoff = 0.;
+    }
     m_maxOffset = std::floor(cutoff*sigmaintegerwidth);
     std::vector<double> coeff(m_maxOffset + 1, 0.);
     std::vector<double> sum(m_maxOffset + 1, 1.);
@@ -56,8 +62,9 @@ int KernelSmooth::BoundPadding(int padding) {
 }
 
 double KernelSmooth::GW(int i, int padding) {
-    if(i>padding) {
+    if(std::abs(i)>padding) {
         printf("error: array exceed bound in GW\n");
+        return 0.;
     }
     padding = BoundPadding(padding);
     return m_weight[padding][std::abs(i)];
@@ -88,11 +95,11 @@ int KernelSmooth::DoSmooth(int N, double * sdata) {
 
 int KernelSmooth::DoSmooth(const std::vector<double> &sigmaintegerwidth, const std::vector<int> &Nraw, std::vector<std::vector<double> > &sdata) {
     std::vector<int> N;
-    std::vector<int> sigma;
+    std::vector<double> sigma;
     for(int i=0; i<(int)Nraw.size(); ++i) {
         if(Nraw[i]>1) {
             N.push_back(Nraw[i]);
-            sigma.push_back(0.5 + sigmaintegerwidth[i]);
+            sigma.push_back(sigmaintegerwidth[i]);
         }
     }
     std::vector<int> Np(N.size(), 1);
@@ -146,8 +153,9 @@ int Derivative::Diff(int N, const double * uu, double * du, double dx, int order
     dx = 1./dx;
     du[0] = dx * (uu[1] - uu[0]);
     du[N-1] = dx * (uu[N-1] - uu[N-2]);
+    int halforder = std::min(order/2, 4);
     for(int i=1; i<N-1; ++i) {
-        int padding = std::min(order/2, i);
+        int padding = std::min(halforder, i);
         padding = std::min(padding, N-1-i);
         du[i] = 0.;
         for(int k=1;k<=padding;++k) {
@@ -163,7 +171,13 @@ int Derivative::Diff(const std::vector<int> &N, const std::vector<std::vector<do
     for(int i=1; i<(int)N.size(); ++i) {
         Np *= N[i];
     }
+    if((int)ddata.size() < (int)data.size()) {
+        ddata.resize(data.size());
+    }
     for(int d=0; d<(int)data.size(); ++d) {
+        if((int)ddata[d].size() < N[0] * Np) {
+            ddata[d].resize(N[0] * Np);
+        }
         for(int p=0; p<Np; ++p) {
             Diff(N[0], data[d].data() + p*N[0], ddata[d].data() + p*N[0], dx, order);
         }
@@ -229,8 +243,13 @@ void Interpolation1DNonuniform::CalcWeight1D(const std::vector<double> &xi,
     index.resize(x.size(), 0);
     weight.clear();
     if(xi.size()<2) {
-        //original mesh only has one point
-        index.clear();
+        // Original mesh only has one point: the value is constant along this
+        // direction.
+        weight.assign(x.size(), std::vector<double>(2, 0.));
+        for(size_t i=0; i<x.size(); ++i) {
+            index[i] = 0;
+            weight[i][0] = 1.;
+        }
         return;
     }
     for(size_t i=0; i < x.size(); ++i) {
@@ -240,7 +259,7 @@ void Interpolation1DNonuniform::CalcWeight1D(const std::vector<double> &xi,
             id = 1;
         }
         if(lowerbnd == xi.end()) {
-            id = x.size() - 1;
+            id = xi.size() - 1;
         }
         index[i] = id;
         std::vector<double> p(2);

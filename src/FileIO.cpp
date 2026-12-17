@@ -11,6 +11,10 @@ static float ZONEMARKER = 299.0f;
 int OutputCSV(const std::string filename, const std::vector<std::string> &variables,
                  const std::vector<int> &N, const std::vector<std::vector<double> > &data) {
     std::ofstream file(filename.c_str());
+    if(!file.is_open()) {
+        printf("error: unable to open file %s\n", filename.c_str());
+        return -1;
+    }
     file << "# ";
     for(int i=0; i<(int)variables.size(); ++i) {
         file << variables[i];
@@ -49,11 +53,19 @@ int ParserCSVHeader(const char * header, std::vector<std::string> &vars) {
 
 int OutputTec360_ascii(const std::string filename, const std::vector<std::string> &variables, const std::vector<std::vector<double> > &data)
 {
+    if(variables.empty()) {
+        printf("error: no variables to output in %s\n", filename.c_str());
+        return -1;
+    }
     std::string varlist = variables[0];
     for(size_t i=1; i<variables.size(); ++i) {
         varlist += "," + variables[i];
     }
     std::ofstream ofile(filename.c_str());
+    if(!ofile.is_open()) {
+        printf("error: unable to open file %s\n", filename.c_str());
+        return -1;
+    }
     ofile << "variables = " << varlist << std::endl;
     int Np = 0;
     if(data.size()) {
@@ -74,6 +86,10 @@ int OutputTec360_ascii(const std::string filename, const std::vector<std::string
                  int isdouble)
 {
     (void)isdouble;
+    if(variables.empty()) {
+        printf("error: no variables to output in %s\n", filename.c_str());
+        return -1;
+    }
     std::vector<int> N = rawN;
     for(size_t i=N.size(); i<3; ++i) {
         N.push_back(1);
@@ -83,6 +99,10 @@ int OutputTec360_ascii(const std::string filename, const std::vector<std::string
         varlist += "," + variables[i];
     }
     std::ofstream ofile(filename.c_str());
+    if(!ofile.is_open()) {
+        printf("error: unable to open file %s\n", filename.c_str());
+        return -1;
+    }
     ofile << "variables = " << varlist << std::endl;
     ofile << "zone I = " << N[0] << ", J = " << N[1] << ", K = " << N[2] << std::endl;
     int Np = N[0] * N[1] * N[2];
@@ -240,9 +260,19 @@ int InputCSV(const std::string filename, std::vector<std::string> &variables,
     std::ifstream file(filename.c_str());
     if(!file.is_open()) {
         printf("error: unable to open file %s\n", filename.c_str());
+        return -1;
+    }
+    if(N.empty()) {
+        printf("error: CSV input requires the grid size N to be set before reading %s\n",
+               filename.c_str());
+        return -1;
     }
     int Np = 1;
     for(size_t i=0; i<N.size(); ++i) {
+        if(N[i] <= 0) {
+            printf("error: illegal grid size in %s\n", filename.c_str());
+            return -1;
+        }
         Np *= N[i];
     }
     char buffer[1000];
@@ -257,15 +287,20 @@ int InputCSV(const std::string filename, std::vector<std::string> &variables,
         data[i].resize(Np);
     }
 
-    file.getline(buffer, sizeof(buffer));
     int index = 0;
-    while(!file.eof()) {
+    while(file.getline(buffer, sizeof(buffer))) {
         parserDouble(buffer, value);
+        if((int)value.size() < vcount) {
+            continue;
+        }
+        if(index >= Np) {
+            printf("error: too many rows in CSV file %s\n", filename.c_str());
+            break;
+        }
         for(int i=0; i<vcount; ++i) {
             data[i][index] = value[i];
         }
         ++index;
-        file.getline(buffer, sizeof(buffer));
     }
     file.close();
     isdouble = 1;
@@ -276,6 +311,7 @@ int InputPoints_ascii(const std::string filename, std::vector<std::vector<double
     std::ifstream file(filename.c_str());
     if(!file.is_open()) {
         printf("error: unable to open file %s\n", filename.c_str());
+        return -1;
     }
     data.clear();
     char buffer[1000];
@@ -289,6 +325,11 @@ int InputPoints_ascii(const std::string filename, std::vector<std::vector<double
         parserDouble(buffer, value);
         if(data.size()==0) {
             data.resize(value.size());
+        }
+        if(value.size() < data.size()) {
+            printf("error: inconsistent column number in line file %s\n", filename.c_str());
+            file.getline(buffer, sizeof(buffer));
+            continue;
         }
         for(size_t i=0; i<data.size(); ++i) {
             data[i].push_back(value[i]);
@@ -330,7 +371,10 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
     std::string filetitle;
     while(1)
     {
-        indata.read((char*)&tempi, 4);
+        if(!indata.read((char*)&tempi, 4)) {
+            printf("error: truncated Tecplot file %s\n", filename.c_str());
+            return -1;
+        }
         if(tempi==0) break;
         char c = tempi;
         filetitle.push_back(c);
@@ -343,7 +387,10 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
         std::string vname;
         while(1)
         {
-            indata.read((char*)&tempi, 4);
+            if(!indata.read((char*)&tempi, 4)) {
+                printf("error: truncated Tecplot file %s\n", filename.c_str());
+                return -1;
+            }
             if(tempi==0) break;
             char c = tempi;
             vname.push_back(c);
@@ -351,14 +398,25 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
         variables.push_back(vname);
     }
     float zonemarker299I=0.0f;
-    while(zonemarker299I!=ZONEMARKER) {
-        indata.read((char*)&zonemarker299I, 4);
+    bool found = false;
+    while(indata.read((char*)&zonemarker299I, 4)) {
+        if(zonemarker299I == ZONEMARKER) {
+            found = true;
+            break;
+        }
+    }
+    if(!found) {
+        printf("error: zone marker not found in %s\n", filename.c_str());
+        return -1;
     }
     //zone title
     std::string zonentitle;
     while(1)
     {
-        indata.read((char*)&tempi, 4);
+        if(!indata.read((char*)&tempi, 4)) {
+            printf("error: truncated Tecplot file %s\n", filename.c_str());
+            return -1;
+        }
         if(tempi==0) break;
         char c = tempi;
         zonentitle.push_back(c);
@@ -381,14 +439,34 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
     indata.read((char*)N.data(), 3*4);
     indata.read((char*)&zero, 4);
     float eohmarker357=0.0f;
-    while(eohmarker357!=EOHMARKER) {
-        indata.read((char*)&eohmarker357, 4);
+    found = false;
+    while(indata.read((char*)&eohmarker357, 4)) {
+        if(eohmarker357 == EOHMARKER) {
+            found = true;
+            break;
+        }
+    }
+    if(!found) {
+        printf("error: end-of-header marker not found in %s\n", filename.c_str());
+        return -1;
     }
     float zonemarker299II = 0.0f;
-    while(zonemarker299II!=ZONEMARKER) {
-        indata.read((char*)&zonemarker299II, 4);
+    found = false;
+    while(indata.read((char*)&zonemarker299II, 4)) {
+        if(zonemarker299II == ZONEMARKER) {
+            found = true;
+            break;
+        }
+    }
+    if(!found) {
+        printf("error: data zone marker not found in %s\n", filename.c_str());
+        return -1;
     }
     std::vector<int> binarydatatype(nvar);
+    if(nvar <= 0) {
+        printf("error: no variables in %s\n", filename.c_str());
+        return -1;
+    }
     indata.read((char*)binarydatatype.data(), 4*nvar);
     isdouble = binarydatatype[0] == 2;
     indata.read((char*)&zero, 4);
@@ -412,14 +490,19 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
         data[i].resize(Np);
     }
     for(int i=0; i<nvar; ++i) {
-        if(isdouble) {
+        if(binarydatatype[i] == 2) {
             indata.read((char*)data[i].data(), datasize * 2);
-        } else {
+        } else if(binarydatatype[i] == 1) {
             std::vector<float> vardata(Np);
             indata.read((char*)vardata.data(), datasize);
             for(int j=0; j<Np; ++j) {
                 data[i][j] = vardata[j];
             }
+        } else {
+            printf("error: unsupported data type %d in %s\n",
+                   binarydatatype[i], filename.c_str());
+            indata.close();
+            return -1;
         }
     }
     indata.close();
@@ -428,16 +511,30 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
 
 int Load_FSILBM2DZone(std::ifstream &indata, const std::vector<int> &N,
     std::vector<std::vector<double> > &data) {
-    int isdouble;
+    if(N.size() < 3) {
+        printf("error: LBM zone grid size must contain 3 entries\n");
+        return -1;
+    }
     float zonemarker299I=0.0f;
-    while(zonemarker299I!=ZONEMARKER) {
-        indata.read((char*)&zonemarker299I, 4);
+    bool found = false;
+    while(indata.read((char*)&zonemarker299I, 4)) {
+        if(zonemarker299I == ZONEMARKER) {
+            found = true;
+            break;
+        }
+    }
+    if(!found) {
+        printf("error: zone marker not found in LBM file\n");
+        return -1;
     }
     std::vector<int> binarydatatype;
     int type;
     while(1)
     {
-        indata.read((char*)&type, 4);
+        if(!indata.read((char*)&type, 4)) {
+            printf("error: truncated LBM file\n");
+            return -1;
+        }
         if(type==1 || type==2)
         {
             binarydatatype.push_back(type);
@@ -447,8 +544,14 @@ int Load_FSILBM2DZone(std::ifstream &indata, const std::vector<int> &N,
             break;
         }
     }
-    isdouble = binarydatatype[0] == 2;
-    indata.read((char*)&type, 4);
+    if(binarydatatype.empty()) {
+        printf("error: no data types found in LBM file\n");
+        return -1;
+    }
+    if(!indata.read((char*)&type, 4)) {
+        printf("error: truncated LBM file\n");
+        return -1;
+    }
     int Np, datanum;
     Np = N[0] * N[1] * N[2];
     data.resize(binarydatatype.size());
@@ -456,9 +559,34 @@ int Load_FSILBM2DZone(std::ifstream &indata, const std::vector<int> &N,
         data[i].resize(Np);
     }
     datanum = Np * binarydatatype.size();
-    if(isdouble) {
+    bool allDouble = true;
+    bool allFloat = true;
+    for(size_t n=0; n<binarydatatype.size(); ++n) {
+        if(binarydatatype[n] == 2) allFloat = false;
+        else if(binarydatatype[n] == 1) allDouble = false;
+        else {
+            printf("error: unsupported data type %d in LBM file\n", binarydatatype[n]);
+            return -1;
+        }
+    }
+    if(allDouble) {
         std::vector<double> vardata(datanum);
-        indata.read((char*)vardata.data(), datanum * 8);
+        if(!indata.read((char*)vardata.data(), datanum * 8)) {
+            printf("error: truncated LBM file\n");
+            return -1;
+        }
+        int count0 = -1;
+        for(int k=0; k<Np; ++k) {
+            for(size_t n=0; n<binarydatatype.size(); ++n) {
+                data[n][k] = vardata[++count0];
+            }
+        }
+    } else if(allFloat) {
+        std::vector<float> vardata(datanum);
+        if(!indata.read((char*)vardata.data(), datanum * 4)) {
+            printf("error: truncated LBM file\n");
+            return -1;
+        }
         int count0 = -1;
         for(int k=0; k<Np; ++k) {
             for(size_t n=0; n<binarydatatype.size(); ++n) {
@@ -466,12 +594,23 @@ int Load_FSILBM2DZone(std::ifstream &indata, const std::vector<int> &N,
             }
         }
     } else {
-        std::vector<float> vardata(datanum);
-        indata.read((char*)vardata.data(), datanum * 4);
-        int count0 = -1;
         for(int k=0; k<Np; ++k) {
             for(size_t n=0; n<binarydatatype.size(); ++n) {
-                data[n][k] = vardata[++count0];
+                if(binarydatatype[n] == 2) {
+                    double v = 0.;
+                    if(!indata.read((char*)&v, 8)) {
+                        printf("error: truncated LBM file\n");
+                        return -1;
+                    }
+                    data[n][k] = v;
+                } else {
+                    float v = 0.f;
+                    if(!indata.read((char*)&v, 4)) {
+                        printf("error: truncated LBM file\n");
+                        return -1;
+                    }
+                    data[n][k] = v;
+                }
             }
         }
     }
@@ -487,12 +626,23 @@ int InputTec360_FSILBM2D(const std::string filename, std::vector<DataPack> &zone
         return -1;
     }
     float eohmarker357=0.0f;
-    while(eohmarker357!=EOHMARKER) {
-        indata.read((char*)&eohmarker357, 4);
+    bool found = false;
+    while(indata.read((char*)&eohmarker357, 4)) {
+        if(eohmarker357 == EOHMARKER) {
+            found = true;
+            break;
+        }
+    }
+    if(!found) {
+        printf("error: end-of-header marker not found in %s\n", filename.c_str());
+        return -1;
     }
 
     for(auto &z : zones) {
-        Load_FSILBM2DZone(indata, z.N, z.data);
+        if(Load_FSILBM2DZone(indata, z.N, z.data) < 0) {
+            indata.close();
+            return -1;
+        }
     }
 
     indata.close();

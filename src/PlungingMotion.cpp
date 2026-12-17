@@ -8,6 +8,17 @@
 #include "PlungingMotion.h"
 
 PlungingMotion::PlungingMotion(std::string dataconfigue) {
+    m_k = 0.;
+    m_A = 0.;
+    m_phi = 0.;
+    m_AoA = 0.;
+    m_threshold = 0.;
+    m_stoponwall = 0;
+    m_calculateVorticityQ = 0;
+    m_translation = 0;
+    m_vortexmethod = VortexMethod::XYZPlane;
+    m_processVortexCoreCount = 0;
+    m_phase = {0., 0.};
     std::ifstream conf(dataconfigue.c_str());
     if(!conf.is_open()) {
         printf("error: unable to open configue file %s\n", dataconfigue.c_str());
@@ -76,7 +87,7 @@ PlungingMotion::PlungingMotion(std::string dataconfigue) {
     if(param.count("span")) {
         parserDouble(param["span"].c_str(), m_span);
     } else {
-        m_span.push_back(std::numeric_limits<double>::min());
+        m_span.push_back(std::numeric_limits<double>::lowest());
         m_span.push_back(std::numeric_limits<double>::max());
     }
     if(param.count("threshold")) {
@@ -138,18 +149,18 @@ double PlungingMotion::GetFilePhase(int n) {
 }
 
 std::string PlungingMotion::GetInFileName(int n) {
-    char buffer[100];
-    sprintf(buffer, m_inputformat.c_str(), n);
+    char buffer[1024];
+    snprintf(buffer, sizeof(buffer), m_inputformat.c_str(), n);
     std::string res(buffer);
     return res;
 }
 
 std::string PlungingMotion::GetOutFileName(int n) {
-    char buffer[100];
+    char buffer[1024];
     if(m_outputformat.size()) {
-        sprintf(buffer, m_outputformat.c_str(), n);
+        snprintf(buffer, sizeof(buffer), m_outputformat.c_str(), n);
     } else {
-        sprintf(buffer, "%d.plt", n);
+        snprintf(buffer, sizeof(buffer), "%d.plt", n);
     }
     std::string res(buffer);
     return res;
@@ -217,6 +228,9 @@ int PlungingMotion::TransformBathCoord(IncFlow &flow, int n) {
     std::map<int, int> vm = {{2, 1}, {1, 2}, {0,0}};
     std::vector<int> dir = {-1, -1, 1};
     std::map<int, int> pm = {{0,0},{1,2},{2,1},{3,3}};
+    for(int i=4; i<flow.GetNumPhys(); ++i) {
+        pm[i] = i;
+    }
     flow.ShuffleIndex(vm, dir, pm);
     std::clock_t c_end = std::clock();
     double time_elapsed_ms = (c_end-c_start) * 1. / CLOCKS_PER_SEC;
@@ -261,7 +275,7 @@ int PlungingMotion::Resampling(IncFlow &flow) {
     if(range.size()==0) {
         range = flow.GetRange();
     }
-    IncFlow flow2(N, range);
+    IncFlow flow2(N, range, flow.GetAxis());
     std::map<int, double> field;
     for(int i=0; i<flow.GetNumPhys(); ++i) {
         field[i] = 0.;
@@ -329,13 +343,26 @@ int PlungingMotion::ProcessAirfoilData(IncFlow &flow, int n) {
     std::vector<std::vector<double>> info;
     std::pair<int, int> plane = std::make_pair(2, 0);
 
+    if(m_vortexcoreVar.size()<4) {
+        printf("error incorrect vortex variables.\n");
+        return -1;
+    }
+    for(size_t i=0; i<m_vortexcoreVar.size(); ++i) {
+        int id = m_vortexcoreVar[i];
+        bool ok = (i < 3) ? (id > 0 && id <= flow.GetNumPhys())
+                          : (id != 0 && std::abs(id) <= flow.GetNumPhys());
+        if(!ok) {
+            printf("error incorrect vortex variables.\n");
+            return -1;
+        }
+    }
     ProcessVorticity(flow);
     flow.Extract2DVortex(intcenters, physcenters, info, m_vortexcoreVar, plane, m_threshold);
 
     std::ofstream vortexfile("vortex_"+std::to_string(n)+".dat");
-    vortexfile << "variables = x, y, z, signal, vx, vy, vz, r1, r2, Gamma";
+    vortexfile << "variables = x, y, z, signal, radius1, radius2, Gamma";
     for(size_t i=0; i<m_vortexcoreVar.size(); ++i) {
-        vortexfile << ", " << flow.GetPhysVarName(std::abs(m_vortexcoreVar[i]));
+        vortexfile << ", " << flow.GetPhysVarName(std::abs(m_vortexcoreVar[i])-1);
     }
     vortexfile << "\n";
     for(size_t i=0; i<info.size(); ++i) {
@@ -366,9 +393,15 @@ int PlungingMotion::ProcessVortexCore(IncFlow &rawflow, int n, double sigma,
     if(m_vortexcoreVar.size()<4) {
         printf("error incorrect vortex variables.\n");
         doextraction = false;
-    }
-    for(int i=0; i<4; ++i) {
-        if(m_vortexcoreVar[i]<=0 || m_vortexcoreVar[i]>flow.GetNumPhys()) {
+    } else {
+        for(int i=0; i<3; ++i) {
+            if(m_vortexcoreVar[i]<=0 || m_vortexcoreVar[i]>flow.GetNumPhys()) {
+                printf("error incorrect vortex variables.\n");
+                doextraction = false;
+            }
+        }
+        if(m_vortexcoreVar[3]==0 ||
+           std::abs(m_vortexcoreVar[3])>flow.GetNumPhys()) {
             printf("error incorrect vortex variables.\n");
             doextraction = false;
         }
@@ -453,11 +486,11 @@ int PlungingMotion::ProcessVorticity(IncFlow &flow) {
 }
 
 std::string PlungingMotion::GetVortexCoreFileName(int n) {
-    char buffer[100];
+    char buffer[1024];
     if(m_vortexcorefileformat.size()) {
-        sprintf(buffer, m_vortexcorefileformat.c_str(), n);
+        snprintf(buffer, sizeof(buffer), m_vortexcorefileformat.c_str(), n);
     } else {
-        sprintf(buffer, "vcore%d.dat", n);
+        snprintf(buffer, sizeof(buffer), "vcore%d.dat", n);
     }
     std::string res(buffer);
     return res;

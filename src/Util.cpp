@@ -8,14 +8,16 @@
 int getRealPowerSpectral(const double *data, double *spectral,
     double *beta, double Tlen, int Nfft)
 {
+    if(Nfft <= 0) {
+        printf("error: Nfft must be positive in getRealPowerSpectral\n");
+        return -1;
+    }
     // prepare wavenumber, lz = 2*pi/beta
     double temp = 2.*M_PI/Tlen;
-    for(int i=0;i<Nfft;++i)
+    int nbin = Nfft / 2;
+    for(int i=0;i<=nbin;++i)
     {
-        if(i<=Nfft-i)
-        {
-            beta[i] = temp*double(i);
-        }
+        beta[i] = temp*double(i);
     }
     //fftw initiates
     fftw_complex *in, *out;
@@ -30,26 +32,35 @@ int getRealPowerSpectral(const double *data, double *spectral,
         in[i][1] = 0.;
     }
     fftw_execute(pf); 
-    // power spectral, integral of energy
+    // power spectral (one-sided), integral of energy
     temp = 1. / (double(Nfft)*double(Nfft));
     spectral[0] = Tlen * (out[0][0]*out[0][0] + out[0][1]*out[0][1]) * temp;
-    for(int i=1;i<Nfft;++i)
+    for(int i=1;i<=nbin;++i)
     {
-        if(i<Nfft-i)
+        double power = out[i][0]*out[i][0] + out[i][1]*out[i][1];
+        if(Nfft % 2 == 0 && i == nbin)
         {
-            spectral[i] = 2. * Tlen * (out[i][0]*out[i][0] + out[i][1]*out[i][1]) * temp;
+            // Nyquist frequency appears only once in the one-sided spectrum.
+            spectral[i] = Tlen * power * temp;
         }
-        else if (i==Nfft-i)
+        else
         {
-            spectral[i] = 0.5 * Tlen * out[i][0]*out[i][0] * temp;
+            spectral[i] = 2. * Tlen * power * temp;
         }
     }
+    fftw_destroy_plan(pf);
+    fftw_free(in);
+    fftw_free(out);
     return 0;
 }
 
 int doRealFFT(const double *data, double *spectral,
     double *beta,double Tlen, int Nfft)
 {
+    if(Nfft <= 0 || Nfft % 2 != 0) {
+        printf("error: doRealFFT requires a positive even Nfft\n");
+        return -1;
+    }
     // prepare wavenumber, lz = 2*pi/beta, beta is circular frequency, i.e. omega
     double temp = 2.*M_PI/Tlen;
     beta[0] = 0.;
@@ -84,6 +95,9 @@ int doRealFFT(const double *data, double *spectral,
         spectral[k  ] = 2. * out[i][0] * temp;
         spectral[k+1] =-2. * out[i][1] * temp;
     }
+    fftw_destroy_plan(pf);
+    fftw_free(in);
+    fftw_free(out);
     return 0;
 }
 
@@ -118,6 +132,9 @@ double NormVect(const std::vector<double> &data, int p) {
 
 void NormalizeVect(std::vector<double> &data) {
     double norm = std::sqrt(NormVect(data, 2));
+    if(norm == 0.) {
+        return;
+    }
     for(size_t i=0; i<data.size(); ++i) {
         data[i] /= norm;
     }
@@ -302,7 +319,7 @@ void parserDouble(const char * cstr, std::vector<double> & value) {
 }
 
 double StringToDouble(std::string str) {
-    double k;
+    double k = 0.;
     if(sscanf(str.c_str(), "%lf", &k)<1) {
         printf("error: parser double %s\n", str.c_str());
     }
@@ -352,10 +369,12 @@ int myMod(int x, int N) {
 int Index(const std::vector<int> &N, const std::vector<int> & index) {
     int res = index[0];
     int Np = N[0];
-    for(size_t i=1; i<N.size(); ++i) {
+    for(size_t i=0; i<N.size(); ++i) {
         if(index[i]<0 || index[i]>=N[i]) {
             printf("error: illegal index %d in Index %d\n", index[i], N[i]);
         }
+    }
+    for(size_t i=1; i<N.size(); ++i) {
         res += Np*index[i];
         Np *= N[i];
     }
@@ -386,6 +405,6 @@ bool startWithNumber(const char *str, size_t len) {
     return false;
 }
 
-bool startWithNumber(std::string &str) {
+bool startWithNumber(const std::string &str) {
     return startWithNumber(str.c_str(), str.size());
 }

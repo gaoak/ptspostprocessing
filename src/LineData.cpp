@@ -12,9 +12,18 @@ int LineData::OutputData(std::string filename) {
 }
 int LineData::InputData(std::string filename, std::vector<std::string> &vars, const bool closed) {
     std::vector<std::vector<double> > data;
-    InputPoints_ascii(filename, data);
+    int ncol = InputPoints_ascii(filename, data);
+    if(ncol < 0) {
+        return -1;
+    }
+    if((size_t)ncol != vars.size()) {
+        printf("error: line file has %d columns but %d variable names were given\n",
+               ncol, (int)vars.size());
+        return -1;
+    }
     m_x.clear();
     m_phys.clear();
+    m_vars.clear();
     std::set<std::string> coordsname;
     coordsname.insert("x");
     coordsname.insert("y");
@@ -48,27 +57,36 @@ int LineData::AddPhysics(std::string var, const std::vector<double> &data) {
     return (int)data.size();
 }
 int LineData::RemovePhysics(int i) {
+    if(i < 0 || i >= (int)m_phys.size()) {
+        return -1;
+    }
     m_phys.erase(m_phys.begin() + i);
-    m_vars.erase(m_vars.begin() + i);
+    m_vars.erase(m_vars.begin() + (int)m_x.size() + i);
     return -1;
 }
 
 int LineData::InterpolateFrom(const StructuredData & origin, std::map<int,double> field) {
+    std::map<int, double> valid;
+    for(auto it=field.begin(); it!=field.end(); ++it) {
+        if(it->first >= 0 && it->first < origin.GetNumPhys()) {
+            valid[it->first] = it->second;
+        }
+    }
     std::vector<double> x(3, 0.);
-    std::vector<std::vector<double>> data(field.size());
+    std::vector<std::vector<double>> data(valid.size());
     for(int i=0; i<m_Np; ++i) {
         for(size_t d=0; d<m_x.size(); ++d) {
             x[d] = m_x[d][i];
         }
         std::map<int, double> value;
-        origin.InterpolatePoint (x, field, value);
+        origin.InterpolatePoint (x, valid, value);
         int d = 0;
         for(auto it : value) {
             data[d++].push_back(it.second);
         }
     }
     int d = 0;
-    for(auto it : field) {
+    for(auto it : valid) {
         AddPhysics(origin.GetPhysVarName(it.first), data[d++]);
     }
     return data.size();
@@ -76,6 +94,12 @@ int LineData::InterpolateFrom(const StructuredData & origin, std::map<int,double
 
 int LineData::updateIntegrationWeight(const bool closed) {
     m_weight.resize(m_Np);
+    if(m_Np <= 1) {
+        if(m_Np == 1) {
+            m_weight[0] = 0.;
+        }
+        return 0;
+    }
     std::vector<double> seg(m_Np, 0.);
     for(int i=0; i<m_Np; ++i) {
         double sum = 0.;
