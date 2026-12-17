@@ -652,11 +652,12 @@ int StructuredData::Diff(std::vector<std::vector<double> > &u, std::vector<std::
 }
 
 int StructuredData::GetInterpDimension() const {
-    int dim = 0;
-    for(size_t i=0; i<m_N.size(); ++i) {
-        if(m_N[i] > 1) {
-            ++dim;
-        }
+    int dim = m_N.size();
+    if(dim == 3 && m_N[2]==1) {
+        dim = 2;
+    }
+    if(dim==2 && m_N[1]==1) {
+        dim = 1;
     }
     return dim;
  }
@@ -813,11 +814,15 @@ int StructuredData::CopyAsSubDomain(const std::vector<int> &Ns, const std::vecto
     std::vector<int> Ne = rawNe;
     m_N.resize(big.m_N.size());
     for(int i=0; i<(int)big.m_N.size(); ++i) {
-        if(Ns[i] < 0 || Ne[i] < Ns[i] || Ne[i] >= big.m_N[i] || skip[i] <= 0) {
+        if(Ns[i] < 0 || Ne[i] <= Ns[i] || Ne[i] > big.m_N[i] || skip[i] <= 0) {
             printf("error: illegal subdomain in direction %d\n", i);
             return -1;
         }
-        m_N[i] = (Ne[i] - Ns[i])/skip[i] + 1;
+        // rawNe is an exclusive upper bound: points are Ns, Ns+skip, ... < Ne.
+        m_N[i] = (Ne[i] - Ns[i])/skip[i];
+        if((Ne[i] - Ns[i])%skip[i]) {
+            m_N[i] += 1;
+        }
         Ne[i] = Ns[i] + skip[i] * (m_N[i] - 1);
     }
     m_axis.m_e = big.m_axis.m_e;

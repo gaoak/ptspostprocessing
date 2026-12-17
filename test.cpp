@@ -295,7 +295,7 @@ static void test_subdomain() {
     int r = sub.CopyAsSubDomain({2, 2, 2}, {8, 8, 8}, {2, 2, 2}, field, big);
     Check(r >= 0, "CopyAsSubDomain succeeds");
     std::vector<int> sN = sub.GetN();
-    Check(sN.size() == 3 && sN[0] == 4 && sN[1] == 4 && sN[2] == 4,
+    Check(sN.size() == 3 && sN[0] == 3 && sN[1] == 3 && sN[2] == 3,
           "CopyAsSubDomain divisible count");
     int b0 = Index(N, {2, 2, 2});
     CheckClose(sub.GetCoordValue(0, 0), big.GetCoordValue(0, b0), 1e-12,
@@ -306,9 +306,13 @@ static void test_subdomain() {
                "CopyAsSubDomain origin z");
     CheckClose(sub.GetPhysValue(0, 0), big.GetPhysValue(0, b0), 1e-12,
                "CopyAsSubDomain first value");
+    int subLast = Index(sN, {2, 2, 2});
+    int b6 = Index(N, {6, 6, 6});
+    CheckClose(sub.GetCoordValue(0, subLast), big.GetCoordValue(0, b6), 1e-12,
+               "CopyAsSubDomain last coordinate");
 
     StructuredData single;
-    r = single.CopyAsSubDomain({4, 4, 4}, {4, 4, 4}, {1, 1, 1}, field, big);
+    r = single.CopyAsSubDomain({4, 4, 4}, {5, 5, 5}, {1, 1, 1}, field, big);
     Check(r >= 0 && single.GetTotPoints() == 1,
           "CopyAsSubDomain single point");
     int b4 = Index(N, {4, 4, 4});
@@ -325,9 +329,15 @@ static void test_subdomain() {
     CheckClose(nondiv.GetCoordValue(0, last), big.GetCoordValue(0, bLast), 1e-12,
                "CopyAsSubDomain last coordinate");
 
+    StructuredData full;
+    r = full.CopyAsSubDomain({0, 0, 0}, N, {1, 1, 1}, field, big);
+    Check(r >= 0 && full.GetN() == N, "CopyAsSubDomain full grid");
+
     StructuredData bad;
     r = bad.CopyAsSubDomain({5, 5, 5}, {4, 4, 4}, {1, 1, 1}, field, big);
     Check(r < 0, "CopyAsSubDomain rejects invalid range");
+    r = bad.CopyAsSubDomain({4, 4, 4}, {4, 4, 4}, {1, 1, 1}, field, big);
+    Check(r < 0, "CopyAsSubDomain rejects empty range");
 }
 
 static void test_interpolation() {
@@ -520,6 +530,23 @@ static void test_vorticity() {
         Check(maxErr < 1e-10, "XZ vorticity/Q", maxErr);
     } else {
         Check(false, "XZ vorticity fields exist");
+    }
+
+    // 2-D flow in the XY plane, N = {nx, ny, 1}, only u and v present.
+    std::vector<int> Nxy = {9, 9, 1};
+    std::vector<double> rxy = {-0.5, 2., -0.5, 2., 0., 0.};
+    IncFlow flow4(Nxy, rxy);
+    flow4.AddPhysics("u", func_uminusy);
+    flow4.AddPhysics("v", func_x);
+    Check(flow4.CalculateVorticity() > 0, "CalculateVorticity XY returns");
+    int wz4 = flow4.GetPhysID("W_z");
+    int q4 = flow4.GetPhysID("Q");
+    if(wz4 >= 0 && q4 >= 0) {
+        double maxErr = std::max(fabs(flow4.GetPhysValue(wz4, 0) - 2.),
+                                 fabs(flow4.GetPhysValue(q4, 0) - 1.));
+        Check(maxErr < 1e-10, "XY vorticity/Q", maxErr);
+    } else {
+        Check(false, "XY vorticity fields exist");
     }
 }
 

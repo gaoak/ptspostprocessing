@@ -45,15 +45,9 @@ IncFlow& IncFlow::operator=(const IncFlow & flow) {
 
 int IncFlow::CalculateVorticity(int order) {
     UpdateVelocityDimension();
-    int nactive = 0;
-    for(int i=0; i<(int)m_N.size(); ++i) {
-        if(m_N[i] > 1) {
-            ++nactive;
-        }
-    }
-    if(nactive==2 || GetVelocityDimension()==2) {
+    if(GetInterpDimension()==2 || GetVelocityDimension()==2) {
         return CalculateVorticity2D(order);
-    } else if(nactive==3 && GetVelocityDimension()==3) {
+    } else if(GetInterpDimension()==3 && GetVelocityDimension()==3) {
         return CalculateVorticity3D(order);
     } else {
         return -1;
@@ -174,7 +168,7 @@ int IncFlow::CalculateVorticity2D(int order) {
                  (a==2 && b==0 && n==1));
     for(int i=0; i<m_Np; ++i) {
         if(even) {
-            m_phys[id][i] = db[1][i] - da[0][i];
+            m_phys[id][i] = da[1][i] - db[0][i];
         } else {
             m_phys[id][i] = db[0][i] - da[1][i];
         }

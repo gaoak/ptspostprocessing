@@ -16,7 +16,7 @@ int LineData::InputData(std::string filename, std::vector<std::string> &vars, co
     if(ncol < 0) {
         return -1;
     }
-    if((size_t)ncol != vars.size()) {
+    if((size_t)ncol < vars.size()) {
         printf("error: line file has %d columns but %d variable names were given\n",
                ncol, (int)vars.size());
         return -1;

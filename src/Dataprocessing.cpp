@@ -19,7 +19,7 @@ void KernelSmooth::UpdateWeight(double sigmaintegerwidth, double cutoff, int ker
     if(cutoff < 0.) {
         cutoff = 0.;
     }
-    m_maxOffset = std::floor(cutoff*sigmaintegerwidth);
+    m_maxOffset = (int)std::floor(cutoff*sigmaintegerwidth);
     std::vector<double> coeff(m_maxOffset + 1, 0.);
     std::vector<double> sum(m_maxOffset + 1, 1.);
     for(int i=0; i<=m_maxOffset; ++i) {
@@ -95,11 +95,14 @@ int KernelSmooth::DoSmooth(int N, double * sdata) {
 
 int KernelSmooth::DoSmooth(const std::vector<double> &sigmaintegerwidth, const std::vector<int> &Nraw, std::vector<std::vector<double> > &sdata) {
     std::vector<int> N;
-    std::vector<double> sigma;
+    // The smoothing width is intentionally an integer number of grid cells.
+    // sigmaintegerwidth contains the requested width in units of dx; round it
+    // to the nearest integer cell width.
+    std::vector<int> sigma;
     for(int i=0; i<(int)Nraw.size(); ++i) {
         if(Nraw[i]>1) {
             N.push_back(Nraw[i]);
-            sigma.push_back(sigmaintegerwidth[i]);
+            sigma.push_back((int)(0.5 + sigmaintegerwidth[i]));
         }
     }
     std::vector<int> Np(N.size(), 1);
