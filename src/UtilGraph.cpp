@@ -201,6 +201,7 @@ int FindAllLocMaxIn2DGraph(const std::vector<int> &N,
         for(int i=0; i<N[0]*N[1]; ++i) {
             data[i] = -data[i];
         }
+        threshold = -threshold;
     }
     cores.clear();
     for (int j=1; j<N[1]-1; ++j) {

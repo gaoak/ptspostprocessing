@@ -408,6 +408,13 @@ int IncFlow::Extract2DVortex(std::vector<std::vector<int>> &intcenters,
         printf("error: vortex variables must contain at least 4 entries\n");
         return -1;
     }
+    // Airfoil field indices are zero-based. Only the search field may be signed.
+    for(size_t i=0; i<v.size(); ++i) {
+        if(v[i] >= GetNumPhys() || (v[i] < 0 && (i != 3 || v[i] <= -GetNumPhys()))) {
+            printf("error incorrect vortex variables.\n");
+            return -1;
+        }
+    }
     std::vector<int> v2 = v;
     bool ismax = true;
     if(v2[3]<0) {

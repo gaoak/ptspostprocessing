@@ -7,7 +7,7 @@ int LineData::OutputData(std::string filename) {
     for(size_t i=0; i<m_phys.size(); ++i) {
         data.push_back(m_phys[i]);
     }
-    OutputTec360_ascii(filename, m_vars, data);
+    if(OutputTec360_ascii(filename, m_vars, data) < 0) return -1;
     return 0;
 }
 int LineData::InputData(std::string filename, std::vector<std::string> &vars, const bool closed) {

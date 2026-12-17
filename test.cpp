@@ -107,6 +107,8 @@ static void test_index() {
 static void test_weights() {
     KernelSmooth ker;
     double sum = 0.;
+    int outside = ker.GetIMax() + 1;
+    CheckClose(ker.GW(outside, outside), 0., 0., "kernel clamps padding before lookup");
     const int padding = 6;
     for(int i=-padding; i<=padding; ++i) {
         sum += ker.GW(i, padding);
@@ -297,6 +299,8 @@ static void test_subdomain() {
     std::vector<int> sN = sub.GetN();
     Check(sN.size() == 3 && sN[0] == 3 && sN[1] == 3 && sN[2] == 3,
           "CopyAsSubDomain divisible count");
+    Check(sub.GetDetx() == std::vector<double>({0.5, 0.5, 1.375}),
+          "CopyAsSubDomain scales grid spacing by stride");
     int b0 = Index(N, {2, 2, 2});
     CheckClose(sub.GetCoordValue(0, 0), big.GetCoordValue(0, b0), 1e-12,
                "CopyAsSubDomain origin x");
@@ -402,6 +406,13 @@ static void test_fileio() {
     Check(missing.InputData("ptstest_missing.plt", false) < 0,
           "missing file is rejected");
 
+    std::ifstream plt("ptstest_out.plt", std::ios::binary);
+    std::string bytes((std::istreambuf_iterator<char>(plt)), {});
+    if(!bytes.empty()) {
+        std::ofstream("ptstest_short.plt", std::ios::binary).write(bytes.data(), bytes.size()-1);
+        Check(missing.InputData("ptstest_short.plt", false) < 0, "reject truncated field data");
+        std::remove("ptstest_short.plt");
+    }
     std::remove("ptstest_out.plt");
     std::remove("ptstest_out.csv");
     std::remove("ptstest_out.dat");
@@ -435,7 +446,7 @@ static void test_line() {
     {
         std::ofstream file("ptstest_line_single.txt");
         file << "variables = x,y,u\n";
-        file << "5 6 7\n";
+        file << "5 6 7";
     }
     LineData single;
     Check(single.InputData("ptstest_line_single.txt", vars, true) == 1,
@@ -519,6 +530,7 @@ static void test_vorticity() {
     std::vector<double> rxz = {-0.5, 2., 0., 0., 0., 5.5};
     IncFlow flow3(Nxz, rxz);
     flow3.AddPhysics("u", func_uminusz);
+
     flow3.AddPhysics("v", func_zero);
     flow3.AddPhysics("w", func_x);
     Check(flow3.CalculateVorticity() > 0, "CalculateVorticity XZ returns");
@@ -532,6 +544,12 @@ static void test_vorticity() {
         Check(false, "XZ vorticity fields exist");
     }
 
+    IncFlow xz(Nxz, rxz);
+    xz.AddPhysics("u", func_uminusz);
+    xz.AddPhysics("w", func_x);
+    Check(xz.CalculateVorticity() > 0 && xz.GetPhysID("W_y") == 2 &&
+          std::fabs(xz.GetPhysValue(2, 0) + 2.) < 1e-10, "XZ with only u and w");
+
     // 2-D flow in the XY plane, N = {nx, ny, 1}, only u and v present.
     std::vector<int> Nxy = {9, 9, 1};
     std::vector<double> rxy = {-0.5, 2., -0.5, 2., 0., 0.};
@@ -539,6 +557,12 @@ static void test_vorticity() {
     flow4.AddPhysics("u", func_uminusy);
     flow4.AddPhysics("v", func_x);
     Check(flow4.CalculateVorticity() > 0, "CalculateVorticity XY returns");
+    std::vector<std::vector<int>> centers;
+    std::vector<std::vector<double>> coords, info;
+    Check(flow4.Extract2DVortex(centers, coords, info, {0,1,2,3}, {2,0}, 2.) == 0,
+          "airfoil accepts zero-based derived fields");
+    Check(flow4.Extract2DVortex(centers, coords, info, {0,1,2,4}, {2,0}, 2.) < 0,
+          "airfoil rejects index equal to field count");
     int wz4 = flow4.GetPhysID("W_z");
     int q4 = flow4.GetPhysID("Q");
     if(wz4 >= 0 && q4 >= 0) {
@@ -556,7 +580,7 @@ static void test_utilgraph() {
     data[Index(N, {2, 2})] = -1.;
     data[Index(N, {4, 4})] = -5.;
     std::vector<std::vector<int> > cores;
-    int n = FindAllLocMaxIn2DGraph(N, data, cores, 2., false);
+    int n = FindAllLocMaxIn2DGraph(N, data, cores, -2., false);
     Check(n == 1, "FindAllLocMax negative threshold count");
     if(n == 1) {
         Check(cores[0][0] == 4 && cores[0][1] == 4,

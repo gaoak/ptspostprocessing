@@ -25,11 +25,11 @@ int main(int argc, char *argv[]) {
         }
     }
     if(mode==1) {
-        plungdata.ProcessEXPWingData(dir);
+        if(plungdata.ProcessEXPWingData(dir) < 0) return 1;
     } else if(mode==0) {
-        plungdata.ProcessCFDWingData(dir);
+        if(plungdata.ProcessCFDWingData(dir) < 0) return 1;
     } else if(mode==2) {
-        plungdata.ProcessCFDAirfoilData(dir);
+        if(plungdata.ProcessCFDAirfoilData(dir) < 0) return 1;
     }
     printf("finished\n");
     return 0;

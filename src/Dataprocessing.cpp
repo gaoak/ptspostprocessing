@@ -62,11 +62,11 @@ int KernelSmooth::BoundPadding(int padding) {
 }
 
 double KernelSmooth::GW(int i, int padding) {
-    if(std::abs(i)>padding) {
+    padding = BoundPadding(padding);
+    if(i < -padding || i > padding) {
         printf("error: array exceed bound in GW\n");
         return 0.;
     }
-    padding = BoundPadding(padding);
     return m_weight[padding][std::abs(i)];
 }
 

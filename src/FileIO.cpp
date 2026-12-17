@@ -295,12 +295,16 @@ int InputCSV(const std::string filename, std::vector<std::string> &variables,
         }
         if(index >= Np) {
             printf("error: too many rows in CSV file %s\n", filename.c_str());
-            break;
+            return -1;
         }
         for(int i=0; i<vcount; ++i) {
             data[i][index] = value[i];
         }
         ++index;
+    }
+    if(index != Np || vcount == 0) {
+        printf("error: incomplete CSV file %s\n", filename.c_str());
+        return -1;
     }
     file.close();
     isdouble = 1;
@@ -315,10 +319,8 @@ int InputPoints_ascii(const std::string filename, std::vector<std::vector<double
     }
     data.clear();
     char buffer[1000];
-    file.getline(buffer, sizeof(buffer));
-    while(!file.eof()) {
+    while(file.getline(buffer, sizeof(buffer))) {
         if(!startWithNumber(buffer, sizeof(buffer))) {
-            file.getline(buffer, sizeof(buffer));
             continue;
         }
         std::vector<double> value;
@@ -328,13 +330,11 @@ int InputPoints_ascii(const std::string filename, std::vector<std::vector<double
         }
         if(value.size() < data.size()) {
             printf("error: inconsistent column number in line file %s\n", filename.c_str());
-            file.getline(buffer, sizeof(buffer));
             continue;
         }
         for(size_t i=0; i<data.size(); ++i) {
             data[i].push_back(value[i]);
         }
-        file.getline(buffer, sizeof(buffer));
     }
     file.close();
     std::cout << "Read file " << filename << std::endl;
@@ -380,7 +380,10 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
         filetitle.push_back(c);
     }
     int nvar;
-    indata.read((char*)&nvar, 4);//number of variables
+    if(!indata.read((char*)&nvar, 4) || nvar <= 0) {
+        printf("error: invalid variable count in %s\n", filename.c_str());
+        return -1;
+    }
     variables.clear();
     for(int i=0; i<nvar; ++i)
     {
@@ -463,10 +466,6 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
         return -1;
     }
     std::vector<int> binarydatatype(nvar);
-    if(nvar <= 0) {
-        printf("error: no variables in %s\n", filename.c_str());
-        return -1;
-    }
     indata.read((char*)binarydatatype.data(), 4*nvar);
     isdouble = binarydatatype[0] == 2;
     indata.read((char*)&zero, 4);
@@ -479,6 +478,7 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
         indata.read((char*)&minv, 8);
         indata.read((char*)&maxv, 8);
     }
+    if(!indata) return -1;
     //copy data
     vm.clear();
     int ncoor = GetVariableMap(variables, vm);
@@ -491,10 +491,10 @@ int InputTec360_binary(const std::string filename, std::vector<std::string> &var
     }
     for(int i=0; i<nvar; ++i) {
         if(binarydatatype[i] == 2) {
-            indata.read((char*)data[i].data(), datasize * 2);
+            if(!indata.read((char*)data[i].data(), datasize * 2)) return -1;
         } else if(binarydatatype[i] == 1) {
             std::vector<float> vardata(Np);
-            indata.read((char*)vardata.data(), datasize);
+            if(!indata.read((char*)vardata.data(), datasize)) return -1;
             for(int j=0; j<Np; ++j) {
                 data[i][j] = vardata[j];
             }

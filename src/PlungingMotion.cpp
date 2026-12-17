@@ -98,7 +98,7 @@ PlungingMotion::PlungingMotion(std::string dataconfigue) {
     if(param.count("vortexcorevar")) {
         parserInt(param["vortexcorevar"].c_str(), m_vortexcoreVar);
     } else {
-        m_vortexcoreVar = std::vector<int>(4,0);
+        m_vortexcoreVar.clear();
     }
     if(param.count("stoponwall")) {
         m_stoponwall = myRound<double>(StringToDouble(param["stoponwall"].c_str()));
@@ -251,7 +251,7 @@ int PlungingMotion::ProcessEXPWingData(int dir) {
             params.push_back(m_span[l]);
         }
         IncFlow flow(m_airfoil, params);
-        flow.InputData(GetInFileName(n));
+        if(flow.InputData(GetInFileName(n)) < 0) return -1;
         if(m_translation) {
             double h0 = PlungingLocation(GetFilePhase(n), m_phi);
             flow.TransformCoord({0., h0, 0.});
@@ -301,7 +301,7 @@ int PlungingMotion::ProcessCFDWingData(int dir) {
             params.push_back(m_span[l]);
         }
         IncFlow flow(m_airfoil, params);
-        flow.InputData(GetInFileName(n));
+        if(flow.InputData(GetInFileName(n)) < 0) return -1;
         if(m_airfoil.compare("0000")!=0) {
             double v0 = PlungingVelocity(GetFilePhase(n), m_phi);
             flow.OverWriteBodyPoint({0., v0, 0.}, {0., 0., 0.}, {0., 0., 0.});
@@ -323,7 +323,7 @@ int PlungingMotion::ProcessCFDAirfoilData(int dir) {
     for(int k=0; k<(int)filen.size(); ++k) {
         int n = filen[k];
         IncFlow flow(m_airfoil, {m_AoA});
-        flow.InputData(GetInFileName(n));
+        if(flow.InputData(GetInFileName(n)) < 0) return -1;
         if(m_airfoil.compare("0000")!=0) {
             double v0 = PlungingVelocity(GetFilePhase(n), m_phi);
             flow.OverWriteBodyPoint({0., v0}, {0., 0., 0.}, {0., 0., 0.});
@@ -332,7 +332,7 @@ int PlungingMotion::ProcessCFDAirfoilData(int dir) {
             double h0 = PlungingLocation(GetFilePhase(n), m_phi);
             flow.TransformCoord({0., h0, 0.});
         }
-        ProcessAirfoilData(flow, n);
+        if(ProcessAirfoilData(flow, n) < 0) return -1;
     }
     return m_fileseries.size();
 }
@@ -343,26 +343,15 @@ int PlungingMotion::ProcessAirfoilData(IncFlow &flow, int n) {
     std::vector<std::vector<double>> info;
     std::pair<int, int> plane = std::make_pair(2, 0);
 
-    if(m_vortexcoreVar.size()<4) {
-        printf("error incorrect vortex variables.\n");
+    ProcessVorticity(flow);
+    if(flow.Extract2DVortex(intcenters, physcenters, info, m_vortexcoreVar, plane, m_threshold) < 0) {
         return -1;
     }
-    for(size_t i=0; i<m_vortexcoreVar.size(); ++i) {
-        int id = m_vortexcoreVar[i];
-        bool ok = (i < 3) ? (id > 0 && id <= flow.GetNumPhys())
-                          : (id != 0 && std::abs(id) <= flow.GetNumPhys());
-        if(!ok) {
-            printf("error incorrect vortex variables.\n");
-            return -1;
-        }
-    }
-    ProcessVorticity(flow);
-    flow.Extract2DVortex(intcenters, physcenters, info, m_vortexcoreVar, plane, m_threshold);
 
     std::ofstream vortexfile("vortex_"+std::to_string(n)+".dat");
     vortexfile << "variables = x, y, z, signal, radius1, radius2, Gamma";
     for(size_t i=0; i<m_vortexcoreVar.size(); ++i) {
-        vortexfile << ", " << flow.GetPhysVarName(std::abs(m_vortexcoreVar[i])-1);
+        vortexfile << ", " << flow.GetPhysVarName(std::abs(m_vortexcoreVar[i]));
     }
     vortexfile << "\n";
     for(size_t i=0; i<info.size(); ++i) {
@@ -375,7 +364,7 @@ int PlungingMotion::ProcessAirfoilData(IncFlow &flow, int n) {
         vortexfile << "\n";
     }
     vortexfile.close();
-    flow.OutputData(GetOutFileName(n));
+    if(flow.OutputData(GetOutFileName(n)) < 0) return -1;
     return info.size();
 }
 
@@ -390,7 +379,7 @@ int PlungingMotion::ProcessVortexCore(IncFlow &rawflow, int n, double sigma,
     Resampling(flow);
     std::clock_t c_start = std::clock();
     bool doextraction = true;
-    if(m_vortexcoreVar.size()<4) {
+    if(m_vortexcoreVar.size()!=4) {
         printf("error incorrect vortex variables.\n");
         doextraction = false;
     } else {
@@ -401,7 +390,7 @@ int PlungingMotion::ProcessVortexCore(IncFlow &rawflow, int n, double sigma,
             }
         }
         if(m_vortexcoreVar[3]==0 ||
-           std::abs(m_vortexcoreVar[3])>flow.GetNumPhys()) {
+           m_vortexcoreVar[3] < -flow.GetNumPhys() || m_vortexcoreVar[3] > flow.GetNumPhys()) {
             printf("error incorrect vortex variables.\n");
             doextraction = false;
         }

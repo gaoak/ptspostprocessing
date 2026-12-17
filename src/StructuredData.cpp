@@ -309,11 +309,11 @@ int StructuredData::OutputData(std::string filename, const bool info) {
         ext = filename.substr(pos);
     }
     if(0 == ext.compare(".dat")) {
-        OutputTec360_ascii(filename, m_vars, m_N, data, isdouble);
+        if(OutputTec360_ascii(filename, m_vars, m_N, data, isdouble) < 0) return -1;
     } else if(0 == ext.compare(".plt")) {
-        OutputTec360_binary(filename, m_vars, m_N, data, isdouble);
+        if(OutputTec360_binary(filename, m_vars, m_N, data, isdouble) < 0) return -1;
     } else if(0 == ext.compare(".csv")) {
-        OutputCSV(filename, m_vars, m_N, data);
+        if(OutputCSV(filename, m_vars, m_N, data) < 0) return -1;
     } else {
         printf("error: unsupported tecplot file type %s\n", filename.c_str());
         return -1;
@@ -824,6 +824,10 @@ int StructuredData::CopyAsSubDomain(const std::vector<int> &Ns, const std::vecto
             m_N[i] += 1;
         }
         Ne[i] = Ns[i] + skip[i] * (m_N[i] - 1);
+    }
+    m_dx.resize(m_N.size());
+    for(size_t i=0; i<m_N.size(); ++i) {
+        m_dx[i] = m_N[i] > 1 ? big.m_dx[i] * skip[i] : 1.;
     }
     m_axis.m_e = big.m_axis.m_e;
     m_axis.m_o.assign(3, 0.);

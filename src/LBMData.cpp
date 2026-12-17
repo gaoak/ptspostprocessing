@@ -25,7 +25,11 @@ LBMData::LBMData(const std::string filename, const std::vector<std::vector<int>>
   for(size_t i=0; i<N.size(); ++i) {
     m_zones[i].N = N[i];
   }
-  InputTec360_FSILBM2D(filename, m_zones);
+  if(m_zones.empty() || InputTec360_FSILBM2D(filename, m_zones) < 0 ||
+     m_zones[0].data.size() < m_zones[0].N.size()) {
+      m_zones.clear();
+      return;
+  }
   ShiftIndex<double>(m_zones[0].N, m_zones[0].data, 1);
   Extractxy();
 }
@@ -41,10 +45,12 @@ int LBMData::Interpolation(StructuredData &data, std::vector<std::vector<double>
             x1[dim][i] = o[dim] + dx[dim] * i;
         }
     }
+    if(m_zones.empty()) return -1;
     return Interpolation(m_x, m_zones[0].data, x1, u1);
 }
 
 int LBMData::Interpolation(std::vector<std::vector<double>> &x1, std::vector<std::vector<double>> &u1) {
+    if(m_zones.empty()) return -1;
     return Interpolation(m_x, m_zones[0].data, x1, u1);
 }
 
@@ -101,7 +107,7 @@ int LBMData::Interpolation(std::vector<std::vector<double>> &x, std::vector<std:
     }
     u1.resize(u.size());
     for(size_t v=0; v<u1.size(); ++v) {
-        u1[v].resize(Ntot1, 0.);
+        u1[v].assign(Ntot1, 0.);
     }
     std::vector<std::vector<int>> index(x.size());
     std::vector<std::vector<std::vector<double>>> weight(x.size());
